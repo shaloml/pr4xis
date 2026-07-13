@@ -292,6 +292,23 @@ impl<'a> ConceptView<'a> {
             ConceptView::Loaded { sources, .. } => *sources,
         }
     }
+
+    /// The concept's CILI id (`"i35545"`), when its source declares one — the
+    /// language-independent identity of the meaning, and the join key across
+    /// lexicons. See [`Concept::ili`].
+    ///
+    /// `None` for a LOADED-corpus concept: a `.prx` node is an entity from a
+    /// domain corpus, not a synset in an interlingually-indexed wordnet, so it
+    /// has no ILI to report — an honest absence, matching how `pos` treats the
+    /// same variant.
+    pub fn ili(&self) -> Option<&'a str> {
+        match self {
+            ConceptView::Owned(c) => c.ili.as_deref(),
+            #[cfg(all(feature = "prx", target_endian = "little"))]
+            ConceptView::Archived { rec, .. } => rec.ili.as_ref().map(|s| s.as_str()),
+            ConceptView::Loaded { .. } => None,
+        }
+    }
 }
 
 impl core::fmt::Debug for ConceptView<'_> {
@@ -307,6 +324,7 @@ impl core::fmt::Debug for ConceptView<'_> {
             .field("definitions", &self.definitions().collect::<Vec<_>>())
             .field("examples", &self.examples().collect::<Vec<_>>())
             .field("definition_sources", &self.definition_sources())
+            .field("ili", &self.ili())
             .finish()
     }
 }
@@ -456,6 +474,8 @@ mod archived {
         pub definitions: Vec<String>,
         /// Mirrors [`Concept::examples`].
         pub examples: Vec<String>,
+        /// Mirrors [`Concept::ili`] — the CILI id, the cross-lexicon join key.
+        pub ili: Option<String>,
     }
 
     // The zero-copy archived form of one `ConceptRecord` — what a
@@ -495,6 +515,7 @@ mod archived {
                         lemmas: c.lemmas.clone(),
                         definitions: c.definitions.clone(),
                         examples: c.examples.clone(),
+                        ili: c.ili.clone(),
                     })
                     .collect(),
             }
@@ -519,6 +540,7 @@ mod archived {
                         lemmas: c.lemmas,
                         definitions: c.definitions,
                         examples: c.examples,
+                        ili: c.ili,
                     })
                     .collect(),
             }
@@ -542,6 +564,7 @@ mod archived {
                     lemmas: r.lemmas,
                     definitions: r.definitions,
                     examples: r.examples,
+                    ili: r.ili,
                 })
                 .collect())
         }
@@ -719,6 +742,8 @@ mod cast_tests {
     /// record's id IS its index (§module docs): the archived build drops `id` and
     /// re-derives it from the slot, the owned build reads it back — so each fixture
     /// record's `id` is set to its position and the two must agree.
+    /// `ili` is deliberately `Some` on one record and `None` on the other, so the
+    /// archived-vs-owned parity below exercises BOTH arms of the optional read.
     fn fixture() -> Vec<Concept> {
         alloc::vec![
             Concept {
@@ -728,6 +753,7 @@ mod cast_tests {
                 lemmas: alloc::vec![String::from("entity")],
                 definitions: alloc::vec![String::from("that which is perceived or known")],
                 examples: Vec::new(),
+                ili: Some(String::from("i35545")),
             },
             Concept {
                 id: cid(1),
@@ -739,13 +765,14 @@ mod cast_tests {
                     String::from("occupy a certain position"),
                 ],
                 examples: alloc::vec![String::from("there is a God")],
+                ili: None,
             },
         ]
     }
 
     /// Assert two views expose byte/value-identical `id`/`original_id`/`pos`/
-    /// `lemmas`/`definitions`/`examples` — the fields read through the archived
-    /// cast against the same fields read from the owned record.
+    /// `lemmas`/`definitions`/`examples`/`ili` — the fields read through the
+    /// archived cast against the same fields read from the owned record.
     fn assert_views_identical(a: ConceptView<'_>, b: ConceptView<'_>) {
         assert_eq!(a.id(), b.id());
         assert_eq!(a.original_id(), b.original_id());
@@ -762,6 +789,7 @@ mod cast_tests {
             a.examples().collect::<Vec<_>>(),
             b.examples().collect::<Vec<_>>()
         );
+        assert_eq!(a.ili(), b.ili());
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -781,9 +809,13 @@ mod cast_tests {
             ["that which is perceived or known"]
         );
         assert_eq!(c0.examples().collect::<Vec<_>>(), Vec::<&str>::new());
+        // The CILI id survives the archived round-trip verbatim.
+        assert_eq!(c0.ili(), Some("i35545"));
 
         let c1 = store.get(cid(1)).expect("id 1 is in range");
         assert_eq!(c1.id(), cid(1));
+        // …and an absent ILI reads back absent, not as an empty string.
+        assert_eq!(c1.ili(), None);
         assert_eq!(c1.pos(), LmfPos::Verb);
         assert_eq!(c1.lemmas().collect::<Vec<_>>(), ["be", "exist"]);
         assert_eq!(

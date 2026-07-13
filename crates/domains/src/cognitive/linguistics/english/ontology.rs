@@ -275,6 +275,21 @@ pub struct Concept {
     pub lemmas: Vec<String>,
     pub definitions: Vec<String>,
     pub examples: Vec<String>,
+    /// The Collaborative InterLingual Index id of this synset (`"i35545"`), when
+    /// the source declares one — WN-LMF's `ili` attribute, carried through
+    /// [`lmf::Synset::ili`].
+    ///
+    /// The ILI is the language-INDEPENDENT identity of a meaning: it is what
+    /// makes "one ontology, many lexicons" (the Lemon model) mechanical rather
+    /// than aspirational. Two synsets in different wordnets that carry the same
+    /// `ili` denote the same concept, which is precisely the join key a
+    /// cross-lingual query needs, and the backbone the Open Multilingual Wordnet
+    /// is built on.
+    ///
+    /// `None` for a synset the source leaves unaligned (and for the generated
+    /// static-data path, which carries no ILI) — an honest absence, never a
+    /// guess.
+    pub ili: Option<String>,
 }
 
 impl LexicalReasoner for English {
@@ -591,6 +606,9 @@ impl English {
                 lemmas,
                 definitions: synset.definitions.clone(),
                 examples: synset.examples.clone(),
+                // The CILI id, carried rather than discarded: it is the join key
+                // that identifies this meaning ACROSS wordnets.
+                ili: synset.ili.clone(),
             });
         }
 

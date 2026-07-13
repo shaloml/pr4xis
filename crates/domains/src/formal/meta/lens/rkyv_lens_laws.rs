@@ -81,6 +81,7 @@ fn concept_witnesses() -> Vec<Vec<Concept>> {
                 lemmas: vec![String::from("entity")],
                 definitions: vec![String::from("that which is perceived or known")],
                 examples: Vec::new(),
+                ili: Some(String::from("i35545")),
             },
             Concept {
                 id: ConceptId::new(1),
@@ -92,6 +93,8 @@ fn concept_witnesses() -> Vec<Vec<Concept>> {
                     String::from("occupy a certain position"),
                 ],
                 examples: vec![String::from("there is a God")],
+                // An unaligned synset — the `None` arm of the round-trip.
+                ili: None,
             },
         ],
     ]
@@ -383,6 +386,10 @@ mod tests {
     /// strings and any `LmfPos`. The record's `id` IS its index (the mirror
     /// drops `id`; the GET leg re-derives it from position — the store's
     /// documented invariant), so ids are assigned by slot after generation.
+    ///
+    /// `ili` generates as both `Some` and `None` (the CILI ids the sources
+    /// actually carry are `i`-prefixed decimals), so the round-trip law holds the
+    /// optional field to the same standard as the rest of the record.
     fn arb_concepts() -> impl Strategy<Value = Vec<Concept>> {
         prop::collection::vec(
             (
@@ -391,6 +398,7 @@ mod tests {
                 prop::collection::vec("[a-zA-Z' -]{0,10}", 0..3), // lemmas
                 prop::collection::vec("[ -~]{0,24}", 0..3),       // definitions
                 prop::collection::vec("[ -~]{0,24}", 0..2),       // examples
+                prop::option::of("i[0-9]{1,6}"),                  // ili
             ),
             0..6,
         )
@@ -398,13 +406,14 @@ mod tests {
             rows.into_iter()
                 .enumerate()
                 .map(
-                    |(i, (original_id, pos, lemmas, definitions, examples))| Concept {
+                    |(i, (original_id, pos, lemmas, definitions, examples, ili))| Concept {
                         id: ConceptId::new(i as u64),
                         original_id,
                         pos,
                         lemmas,
                         definitions,
                         examples,
+                        ili,
                     },
                 )
                 .collect()

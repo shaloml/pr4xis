@@ -816,6 +816,9 @@ pub fn from_codegen(
                 vec![def.into()]
             },
             examples: vec![],
+            // The generated static arrays carry no interlingual index, so there
+            // is no ILI to report — absent, not invented.
+            ili: None,
         });
     }
 

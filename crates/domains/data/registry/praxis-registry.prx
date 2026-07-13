@@ -1907,4 +1907,4 @@ description = "Murray v. UBS Securities, LLC, 601 U.S. 23 (2024) — contributin
 "defines_overlay" = "blake3:715b2fbf9bad5e8183cfc3e3c54937119ae38cd545b9d22839c64bef9ed7220b"
 
 [store_bundle_signatures]
-"english_wordnet@2025" = "blake3:34a2a0058276126536334910a1d68dd5ca7a6d29a9e52723a51f629403732920"
+"english_wordnet@2025" = "blake3:eab4f543150335feab80df555af48d91cf015a54c6cc4056b2f9bc98acd53545"

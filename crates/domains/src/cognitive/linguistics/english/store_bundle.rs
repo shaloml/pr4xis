@@ -22,7 +22,7 @@
 //! the registry envelope:
 //!
 //! ```text
-//! varint  format_version          (= 1)
+//! varint  format_version          (= 3)
 //! varint  store_count             (= 10)
 //! per store, in the FIXED canonical order:
 //!   blob    name                  (varint len + UTF-8 name)
@@ -83,7 +83,11 @@ use super::writing_system_store::WritingSystemStore;
 /// reader refuses a new bundle instead of guessing. Bumped 1 → 2 for the
 /// [`sense_concept`](English::sense_concept_store) frame (FIX-A: antonym /
 /// mereology reachability).
-const STORE_BUNDLE_FORMAT_VERSION: u64 = 2;
+///
+/// v3 — the concept record gained `ili` (the CILI id): the archived
+/// `ConceptRecord` layout changed, so a v2 buffer must be REFUSED rather than
+/// cast through the new record shape.
+const STORE_BUNDLE_FORMAT_VERSION: u64 = 3;
 
 /// The ten store names, in the FIXED canonical frame order (the [`English`]
 /// field order). The reader enforces this exact sequence — the bundle is a
