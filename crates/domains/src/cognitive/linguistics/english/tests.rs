@@ -3,6 +3,7 @@ use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec}
 
 use super::ontology::*;
 use crate::cognitive::linguistics::language::Language;
+use crate::cognitive::linguistics::reasoner::LexicalReasoner;
 use crate::social::software::markup::xml::lmf;
 
 const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

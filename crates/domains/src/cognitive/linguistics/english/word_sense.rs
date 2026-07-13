@@ -198,7 +198,8 @@ use alloc::vec::Vec;
 
 use pr4xis_runtime::ontology::ConceptRef;
 
-use super::ontology::{ConceptId, LexicalReasoner};
+use super::ontology::ConceptId;
+use crate::cognitive::linguistics::reasoner::LexicalReasoner;
 use crate::cognitive::linguistics::conceptnet::store::ConceptNetStore;
 use crate::cognitive::linguistics::framenet::store::FrameNetStore;
 use crate::cognitive::linguistics::orthography::case_folding;

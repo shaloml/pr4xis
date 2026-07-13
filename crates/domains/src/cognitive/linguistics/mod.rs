@@ -26,6 +26,10 @@ pub mod pragmatics;
 pub mod predicate_lexicon;
 pub mod presupposition_trigger_lexicon;
 pub mod propbank;
+// The `LexicalReasoner` surface — the concept-query trait the chat is typed on.
+// Neutral, not `english::`: it exists precisely so implementors other than
+// English (`composed`, and any further lexicon) can satisfy it.
+pub mod reasoner;
 pub mod relation_lexicon;
 pub mod scope_predicate_lexicon;
 pub mod semantics;

@@ -33,11 +33,14 @@ pub mod store_bundle;
 pub use concept_senses_index::ConceptSensesIndex;
 pub use concept_store::{ConceptStore, ConceptStrs, ConceptView, DefinitionSources};
 pub use ontology::{
-    Concept, ConceptId, English, LexicalReasoner, SenseId, WordnetRelations,
-    derivation_relation_kind, domain_topic_relation_kind, english_load_owned, english_loaded,
-    exemplifies_relation_kind, has_domain_topic_relation_kind, is_exemplified_by_relation_kind,
-    pertainym_relation_kind,
+    Concept, ConceptId, English, SenseId, WordnetRelations, derivation_relation_kind,
+    domain_topic_relation_kind, english_load_owned, english_loaded, exemplifies_relation_kind,
+    has_domain_topic_relation_kind, is_exemplified_by_relation_kind, pertainym_relation_kind,
 };
+// `LexicalReasoner` is defined in neutral linguistics space (it exists so that
+// NON-English reasoners can satisfy it), and re-exported here because English is
+// its canonical implementor and every consumer reaches it through this path.
+pub use crate::cognitive::linguistics::reasoner::LexicalReasoner;
 pub use relation_store::{RelationKind, RelationStore};
 pub use sense_concept_index::SenseConceptIndex;
 pub use synset_index::SynsetIndex;
