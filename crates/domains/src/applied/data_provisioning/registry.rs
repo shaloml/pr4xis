@@ -313,6 +313,27 @@ pub fn by_name_version(name: &str, version: &str) -> Option<&'static RegistryEnt
         .find(|e| e.name == name && e.version == version)
 }
 
+/// The registered [`Language`][lang]-kind source with this NAME — the selector a
+/// language LOADER uses to find its own lexicon.
+///
+/// Language loaders must key by name, not by kind alone. `data_sources()` is
+/// name-sorted, so a `find(kind == Language)` silently resolves to whichever
+/// language sorts first — correct only while exactly one is registered, and
+/// quietly wrong the moment a second is. The emit side already loops every
+/// `Language` source; the load side must therefore name the one it wants.
+///
+/// The kind is still CHECKED, not merely assumed: a name that resolves to a
+/// non-`Language` entry returns `None` rather than handing a loader a source it
+/// cannot decode. So a registry rename or a reclassification fails LOUD at the
+/// caller's `expect`, instead of desyncing the loader from the emitter that
+/// produced its archive — the guarantee the kind-based lookup was reaching for.
+///
+/// [lang]: crate::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept::Language
+pub fn language_source(name: &str) -> Option<&'static RegistryEntry> {
+    use crate::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
+    by_name(name).filter(|e| e.kind == SourceTaxonomyConcept::Language)
+}
+
 /// Convenience for callers that want the entry's composite identity by name.
 pub fn resolve_identity(name: &str) -> Option<CompositeIdentity> {
     by_name(name).map(|e| e.identity.clone())
@@ -1442,6 +1463,36 @@ url     = "https://example.com/wordnet.xml.gz"
         let entry = build_entry(item, &lock).expect("registration without lock should succeed");
         assert_eq!(entry.identity.0.len(), 1);
         assert!(matches!(entry.identity.0[0].data, ClaimData::Stub { .. }));
+    }
+
+    #[pr4xis::praxis_value(Verifiable)]
+    #[test]
+    fn language_source_keys_by_name_and_verifies_the_kind() {
+        use crate::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE;
+
+        // English resolves by its own name, and is a Language.
+        let en = language_source(ENGLISH_WORDNET_SOURCE)
+            .expect("english_wordnet is a registered Language source");
+        assert_eq!(en.name, ENGLISH_WORDNET_SOURCE);
+        assert_eq!(en.kind, SourceTaxonomyConcept::Language);
+
+        // The KIND is checked, not assumed: a real registered source that is NOT
+        // a Language does not answer a language lookup, so a rename or a
+        // reclassification surfaces as `None` at the caller's `expect` rather
+        // than handing a loader a source it cannot decode.
+        let non_language = data_sources()
+            .iter()
+            .find(|e| e.kind != SourceTaxonomyConcept::Language)
+            .expect("the registry carries non-Language sources (OWL vocabularies, USC titles)");
+        assert!(
+            language_source(&non_language.name).is_none(),
+            "`{}` is kind {:?}, not Language — it must not answer a language lookup",
+            non_language.name,
+            non_language.kind
+        );
+
+        // An unregistered name is absent, never a fallback to "the first Language".
+        assert!(language_source("no_such_language").is_none());
     }
 
     #[pr4xis::praxis_value(Verifiable)]

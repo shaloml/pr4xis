@@ -36,6 +36,16 @@ use crate::social::software::markup::xml::lmf::ontology as lmf;
 // The ontology is loaded through the LMF functor:
 // XML → XmlOntology → LmfFunctor → WordNet → EnglishOntology
 
+/// The registry NAME of English's own lexicon source — the `[sources.*]` key in
+/// `praxis.toml` whose store bundle, archive and pins are English's.
+///
+/// English's loaders name it explicitly rather than asking for "the Language
+/// source", because there is nothing about *English* in "the first source of kind
+/// `Language`" — that only resolves correctly while English is the sole language
+/// registered. This constant is the single place the name is written; every
+/// English loader (native and wasm) reaches for it.
+pub const ENGLISH_WORDNET_SOURCE: &str = "english_wordnet";
+
 /// A concept identifier — a Ref32 pointing to a synset.
 /// Ontologically: a Reference to a meaning in the English language.
 pub type ConceptId = Reference<4>;
@@ -1265,8 +1275,7 @@ fn return_freed_pages() {}
 /// XML. Wrapped by [`english_load_owned`], which returns the freed load transient
 /// to the OS afterwards.
 fn english_load_owned_inner() -> English {
-    use crate::applied::data_provisioning::registry::data_sources;
-    use crate::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
+    use crate::applied::data_provisioning::registry::language_source;
     use crate::social::software::markup::xml::lmf::reader::read_wordnet;
 
     let workspace_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1274,15 +1283,19 @@ fn english_load_owned_inner() -> English {
         .and_then(|p| p.parent())
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("."));
-    // THE canonical English: the single registered `Language`-kind source
-    // (English is the sole Language implementor today). Selected by kind —
-    // exactly as every emit/anchor path filters Language — not by a name
-    // literal, so a registry rename can never silently desync the loader from
-    // the emitter that produced its archive.
-    let entry = data_sources()
-        .iter()
-        .find(|e| e.kind == SourceTaxonomyConcept::Language)
-        .expect("english_load_owned(): no Language-kind source registered");
+    // THE canonical English, selected BY NAME. Not by kind alone: `data_sources()`
+    // is name-sorted, so `find(kind == Language)` returns whichever language sorts
+    // first — right only while English is the only one registered, and quietly
+    // wrong (a different language's archive, loaded as English) as soon as it is
+    // not. `language_source` still verifies the kind, so a rename or
+    // reclassification fails LOUD here rather than desyncing the loader from the
+    // emitter that produced its archive.
+    let entry = language_source(ENGLISH_WORDNET_SOURCE).unwrap_or_else(|| {
+        panic!(
+            "english_load_owned(): no Language-kind source named `{ENGLISH_WORDNET_SOURCE}` \
+             is registered"
+        )
+    });
 
     // FASTEST tier: the STORE BUNDLE — the nine BUILT store buffers, admitted
     // through the fail-closed `[store_bundle_signatures]` gate (gunzip +

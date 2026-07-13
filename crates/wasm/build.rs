@@ -21,14 +21,27 @@ fn main() {
     // compile from ONE Cargo.lock (same rkyv version/features; rkyv's archived
     // layout is little-endian and arch-independent, and both host and wasm32
     // are LE), which is exactly the `[store_bundle_signatures]` trust class.
+    use pr4xis_domains::applied::data_provisioning::registry::language_source;
+    use pr4xis_domains::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE;
     use pr4xis_domains::social::software::markup::xml::lmf::prx::{
         emit_english_store_bundle_gz, emit_english_store_bundle_gz_from_wordnet,
     };
-    let wordnet_path = "../../crates/domains/data/wordnet/english-wordnet-2025.xml";
+    // The source path comes from the REGISTRY, keyed by English's own source
+    // name — the last step in this chain that used to hardcode it. The emitters,
+    // the pins and the native loader all read the registry; a build.rs literal
+    // could silently disagree with them after a registry edit (and would bake a
+    // DIFFERENT language's XML the moment the path was repointed).
+    let workspace_root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .expect("crates/wasm has two ancestors (crates/, workspace root)");
+    let entry = language_source(ENGLISH_WORDNET_SOURCE)
+        .unwrap_or_else(|| panic!("no Language-kind source named `{ENGLISH_WORDNET_SOURCE}`"));
+    let wordnet_path = workspace_root.join(entry.local_path());
     let english_stores = out_dir.join("english.stores.gz");
-    if Path::new(wordnet_path).exists() {
-        println!("cargo:rerun-if-changed={}", wordnet_path);
-        let source = std::fs::read(wordnet_path).expect("read WordNet XML");
+    if Path::new(&wordnet_path).exists() {
+        println!("cargo:rerun-if-changed={}", wordnet_path.display());
+        let source = std::fs::read(&wordnet_path).expect("read WordNet XML");
         let bundle_gz =
             emit_english_store_bundle_gz(&source).expect("emit English store bundle at build time");
         eprintln!("Emitted english.stores.gz: {} bytes", bundle_gz.len());

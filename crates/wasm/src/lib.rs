@@ -62,14 +62,15 @@ const ENGLISH_STORES_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/engli
 /// build-invariant violation, never a silent install.
 fn load_english() -> English {
     use pr4xis_domains::applied::data_provisioning::registry::{
-        data_sources, lock_store_bundle_signature,
+        language_source, lock_store_bundle_signature,
     };
-    use pr4xis_domains::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
+    use pr4xis_domains::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE;
 
-    let entry = data_sources()
-        .iter()
-        .find(|e| e.kind == SourceTaxonomyConcept::Language)
-        .expect("load_english(): no Language-kind source registered");
+    // BY NAME: the registry is name-sorted, so asking for "the Language-kind
+    // source" returns whichever language sorts first — English only by luck.
+    let entry = language_source(ENGLISH_WORDNET_SOURCE).unwrap_or_else(|| {
+        panic!("load_english(): no Language-kind source named `{ENGLISH_WORDNET_SOURCE}`")
+    });
     let key = format!("{}@{}", entry.name, entry.version);
     let pin = lock_store_bundle_signature(&entry.name, &entry.version).unwrap_or_else(|| {
         panic!("load_english(): no [store_bundle_signatures] pin for {key}; refusing to load")
@@ -2183,14 +2184,12 @@ mod acceptance {
     #[test]
     fn tampered_embedded_english_refuses_loudly() {
         use pr4xis_domains::applied::data_provisioning::registry::{
-            LockDigest, data_sources, lock_store_bundle_signature,
+            LockDigest, language_source, lock_store_bundle_signature,
         };
-        use pr4xis_domains::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
+        use pr4xis_domains::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE;
 
-        let entry = data_sources()
-            .iter()
-            .find(|e| e.kind == SourceTaxonomyConcept::Language)
-            .expect("the one registered Language-kind source");
+        let entry = language_source(ENGLISH_WORDNET_SOURCE)
+            .expect("english_wordnet is registered as a Language-kind source");
         let key = format!("{}@{}", entry.name, entry.version);
         let pin = lock_store_bundle_signature(&entry.name, &entry.version)
             .expect("english carries a [store_bundle_signatures] pin");
