@@ -722,66 +722,62 @@ pub fn parse_uslm_str_with_config(
                 }
             }
 
-            Ok(Event::Text(ref e)) => {
-                if text_target.is_some() {
-                    let decoded = e.decode().unwrap_or_default();
-                    let unescaped = match quick_xml::escape::unescape(&decoded) {
-                        Ok(u) => u.into_owned(),
-                        Err(_) => decoded.into_owned(),
-                    };
-                    text_buf.push_str(&unescaped);
-                }
+            Ok(Event::Text(ref e)) if text_target.is_some() => {
+                let decoded = e.decode().unwrap_or_default();
+                let unescaped = match quick_xml::escape::unescape(&decoded) {
+                    Ok(u) => u.into_owned(),
+                    Err(_) => decoded.into_owned(),
+                };
+                text_buf.push_str(&unescaped);
             }
 
             Ok(Event::End(ref e)) => {
                 let name_bytes = e.name().as_ref().to_vec();
                 match config.classify(&name_bytes) {
-                    UslmElementClass::Container => {
-                        if in_target_section {
-                            if let Some(frame) = stack.pop() {
-                                // Identifier-less containers are
-                                // structural scaffolding, not citable
-                                // subdivisions — pop to keep nesting
-                                // balanced but emit no term (matching the
-                                // runtime subdivision walk).
-                                if frame.emit {
-                                    let name = if frame.heading.trim().is_empty() {
-                                        derive_name_from_id(&frame.id)
-                                    } else {
-                                        clean_text(&frame.heading)
-                                    };
-                                    // Fall back to the name when no
-                                    // chapeau/content text — keeps every
-                                    // term's definition non-empty.
-                                    let raw_def = clean_text(&frame.body);
-                                    let definition = if raw_def.is_empty() {
-                                        name.clone()
-                                    } else {
-                                        raw_def
-                                    };
-                                    terms.push(RawTerm {
-                                        id: frame.id.clone(),
-                                        name,
-                                        definition,
-                                        lemmas: Vec::new(),
+                    UslmElementClass::Container if in_target_section => {
+                        if let Some(frame) = stack.pop() {
+                            // Identifier-less containers are
+                            // structural scaffolding, not citable
+                            // subdivisions — pop to keep nesting
+                            // balanced but emit no term (matching the
+                            // runtime subdivision walk).
+                            if frame.emit {
+                                let name = if frame.heading.trim().is_empty() {
+                                    derive_name_from_id(&frame.id)
+                                } else {
+                                    clean_text(&frame.heading)
+                                };
+                                // Fall back to the name when no
+                                // chapeau/content text — keeps every
+                                // term's definition non-empty.
+                                let raw_def = clean_text(&frame.body);
+                                let definition = if raw_def.is_empty() {
+                                    name.clone()
+                                } else {
+                                    raw_def
+                                };
+                                terms.push(RawTerm {
+                                    id: frame.id.clone(),
+                                    name,
+                                    definition,
+                                    lemmas: Vec::new(),
+                                });
+                                // Mereological edge: child Composes
+                                // into the nearest emitting ancestor
+                                // (skipping identifier-less scaffolding).
+                                // The top-level § has no emitting
+                                // ancestor in scope and gets no edge.
+                                if let Some(parent) = stack.iter().rev().find(|f| f.emit) {
+                                    relations.push(RawRelation {
+                                        from: frame.id,
+                                        to: parent.id.clone(),
+                                        relation: RawRel::Composes { into: None },
                                     });
-                                    // Mereological edge: child Composes
-                                    // into the nearest emitting ancestor
-                                    // (skipping identifier-less scaffolding).
-                                    // The top-level § has no emitting
-                                    // ancestor in scope and gets no edge.
-                                    if let Some(parent) = stack.iter().rev().find(|f| f.emit) {
-                                        relations.push(RawRelation {
-                                            from: frame.id,
-                                            to: parent.id.clone(),
-                                            relation: RawRel::Composes { into: None },
-                                        });
-                                    }
                                 }
                             }
-                            if stack.is_empty() {
-                                in_target_section = false;
-                            }
+                        }
+                        if stack.is_empty() {
+                            in_target_section = false;
                         }
                     }
                     UslmElementClass::Heading if in_target_section => {
