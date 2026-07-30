@@ -45,6 +45,12 @@
 
 [hashes]
 "english_wordnet@2025"   = "blake3:d289d59559e5a479dce730b43a30e75d01a9516a451cd90999e756bd2206476c"
+# OMW Hebrew WordNet WN-LMF (BUNDLED source-of-truth, fetchable = false —
+# see [sources.hebrew_wordnet] in praxis.toml). Pinned hash of the committed
+# crates/domains/data/wordnet/hebrew/omw-he.xml, extracted from the release
+# asset omw-he-1.4.tar.xz (github.com/omwn/omw-data v1.4). Re-pin after a
+# deliberate refresh with `pr4xis update hebrew_wordnet --lock --offline`.
+"hebrew_wordnet@1.4"     = "blake3:d559183748bfc036b59fdb94f76dd259114b9369ccd234f2a73242b7c50f4ecb"
 # USLM XML schema (W3C XSD 1.1). Pinned hash of the on-disk file
 # crates/domains/data/legal/uscode/schema/uslm-1.0.18.xsd — the LRC's
 # published USLM.xsd (github.com/usgpo/uslm@main/USLM.xsd, version

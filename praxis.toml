@@ -48,6 +48,35 @@ type    = "Language"
 url     = "https://github.com/globalwordnet/english-wordnet/releases/download/2025-edition/english-wordnet-2025.xml.gz"
 local_path  = "wordnet/english-wordnet-2025.xml"
 
+# Hebrew WordNet — pr4xis's second natural language (proving the Lemon design,
+# "one ontology, many lexicons"). University of Haifa Hebrew WordNet
+# (Ordan & Wintner 2007) distributed via the Open Multilingual Wordnet in
+# WN-LMF; ILI-aligned to Princeton WordNet, which is the cross-lingual bridge
+# for Hebrew<->English translation (see cognitive::linguistics::language::translate).
+#
+# URL VERIFIED 2026-06-07 (re-verified 2026-07-31): the OMW v1.4 asset is a
+# per-language **tar.xz** (`omw-he-1.4.tar.xz`), NOT the `.xml.gz` the
+# per-language convention guesses. The archive contains `omw-he/omw-he.xml`
+# (WN-LMF 1.1) + README + LICENSE + citation.bib. The WN-LMF (5,448 synsets,
+# 100% CILI `ili`, 0 own relations — the relational backbone is inherited from
+# English via `ili`) is committed pre-extracted at
+# `crates/domains/data/wordnet/hebrew/omw-he.xml`, its licence and citation
+# alongside it (omw-he.LICENSE, omw-he.citation.bib).
+#
+# BUNDLED source-of-truth (fetchable = false): the url is the citation of
+# record, not a fetch endpoint — the fetch pipeline has no tar.xz leg, and
+# does not need one. The committed copy is verified against its [hashes] pin
+# on every `pr4xis update --check`; re-pin after a deliberate refresh with
+# `pr4xis update hebrew_wordnet --lock --offline`. License: University of
+# Haifa / Ordan & Wintner 2007 — permissive (MIT/X11-style "any purpose"),
+# bundleable with attribution (see omw-he.LICENSE).
+[sources.hebrew_wordnet]
+version = "1.4"
+type    = "Language"
+fetchable   = false
+url     = "https://github.com/omwn/omw-data/releases/download/v1.4/omw-he-1.4.tar.xz"
+local_path  = "wordnet/hebrew/omw-he.xml"
+
 # ---------------------------------------------------------------------------
 # Schema specifications (W3C XSD 1.1)
 # ---------------------------------------------------------------------------

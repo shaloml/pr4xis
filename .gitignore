@@ -62,6 +62,14 @@ crates/wasm/ontologies/
 # Managed external data — fetched via `pr4xis update`, never committed
 crates/domains/data/wordnet/*.xml
 crates/domains/data/wordnet/*.xml.gz
+# Hebrew lexicons: the OMW Hebrew WN-LMF is committed as a BUNDLED
+# source-of-truth (permissive Univ.-of-Haifa licence alongside it;
+# `pr4xis update` cannot unpack its tar.xz — see [sources.hebrew_wordnet]).
+# The working siblings (merged / bgulex / wikidata / wiktionary — up to
+# 72 MB each) stay out of the tree: omw-he is the pinned source the
+# ILI-pullback builds from.
+crates/domains/data/wordnet/hebrew/*.xml
+!crates/domains/data/wordnet/hebrew/omw-he.xml
 # AGID inflection database (Atkinson 2016) — the 3.3 MB source is fetched; only
 # the small derived english-irregulars.tsv + agid-README.txt are committed.
 crates/domains/data/morphology/agid-infl.txt

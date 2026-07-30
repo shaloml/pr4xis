@@ -376,28 +376,34 @@ mod tests {
 
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
-    fn chat_loadable_cardinality_is_eighteen() {
+    fn chat_loadable_cardinality_is_nineteen() {
         // The pinned chat-loadable count. Derived through the functor, not
         // hardcoded per name: the ChatKnowledge-role kinds registered in
-        // `praxis.toml` are `9 UsCodeTitle + 6 OntologyVocabulary + 1 Language
+        // `praxis.toml` are `9 UsCodeTitle + 6 OntologyVocabulary + 2 Language
         // + 1 CaregivingLexicon + 1 HcbsComplianceLexicon`.
         //
-        // Was 19, and included `LegalLexicon`. That source carries 606 lexical
-        // entries over 19 word-CLASS synsets — a statutory RECOGNIZER
-        // vocabulary, not a definitional one — and it reached the catalog as a
-        // loadable row with no load route at all. Reclassifying it to
-        // `DecoderInput` (the role reserved for sources a decoder uses and the
-        // reasoner never queries) dropped the denominator by one. This gate
-        // caught that the moment it happened, which is the point of pinning it:
-        // a reclassification is a deliberate act, and the build should stop and
-        // make someone say so rather than let a catalog quietly change size.
+        // 18 → 19 when `hebrew_wordnet` registered (the second Language —
+        // OMW Hebrew WordNet, the bundled WN-LMF satellite of English): a new
+        // registration is exactly the deliberate act this pin exists to make
+        // someone say out loud.
+        //
+        // Earlier it was 19 the OTHER way, including `LegalLexicon`. That
+        // source carries 606 lexical entries over 19 word-CLASS synsets — a
+        // statutory RECOGNIZER vocabulary, not a definitional one — and it
+        // reached the catalog as a loadable row with no load route at all.
+        // Reclassifying it to `DecoderInput` (the role reserved for sources a
+        // decoder uses and the reasoner never queries) dropped the denominator
+        // by one. This gate caught that the moment it happened, which is the
+        // point of pinning it: a reclassification is a deliberate act, and the
+        // build should stop and make someone say so rather than let a catalog
+        // quietly change size.
         let loadable = crate::applied::data_provisioning::registry::data_sources()
             .iter()
             .filter(|e| is_chat_loadable(e))
             .count();
         assert_eq!(
-            loadable, 18,
-            "expected 18 chat-loadable registered sources (the pinned figure)"
+            loadable, 19,
+            "expected 19 chat-loadable registered sources (the pinned figure)"
         );
     }
 
