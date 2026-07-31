@@ -51,7 +51,7 @@
 use crate::cognitive::linguistics::conceptnet::store::normalize_lemma;
 
 /// The set of every normalized WordNet lemma, loaded directly from the
-/// registered raw XML (no need for a full `English::from_wordnet` build —
+/// registered raw XML (no need for a full `english_from_wordnet` build —
 /// unlike VerbNet's sense-key crosswalk, this filter only needs lemma
 /// STRINGS, not `ConceptId` resolution; see `store.rs`'s module doc for
 /// why ConceptNet's own node granularity makes a `ConceptId`-precise

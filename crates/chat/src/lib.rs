@@ -5,8 +5,13 @@ pub use pr4xis::ontology::meta::Provenance;
 pub use pr4xis::ontology::meta::Provenance as RelationshipMeta;
 use pr4xis_domains::cognitive::cognition::epistemics;
 use pr4xis_domains::cognitive::linguistics::english::{
-    ConceptId, English, LexicalReasoner, word_sense,
+    ConceptId, Lexicon, LexicalReasoner, word_sense,
 };
+use pr4xis_domains::cognitive::linguistics::english::{
+    english_from_wordnet, english_sample_static,
+};
+#[cfg(test)]
+use pr4xis_domains::cognitive::linguistics::english::english_sample;
 use pr4xis_domains::cognitive::linguistics::lambek::{
     ExpressionUse, ReductionResult, TypedToken, montague, reduce::chart_reduce, tokenize,
 };
@@ -156,7 +161,7 @@ pub struct ProcessResult {
 /// language model. Loaded corpora (statutes, …) are surfaced through the
 /// self-model catalog (see `self_describe`), not threaded into the
 /// linguistic pipeline.
-pub fn process(lang: &English, input: &str) -> (String, SpeechAct, SpeechAct) {
+pub fn process(lang: &Lexicon, input: &str) -> (String, SpeechAct, SpeechAct) {
     let result = process_with_metadata(lang, input);
     (result.response, result.user_act, result.system_act)
 }
@@ -179,7 +184,7 @@ pub fn process(lang: &English, input: &str) -> (String, SpeechAct, SpeechAct) {
 /// default. A caller that has loaded corpora can inject a
 /// [`process_with_reasoner`] reasoner that grounds those corpora into the
 /// same lexical surface (see `ComposedReasoner` in `pr4xis-domains`).
-pub fn process_with_metadata(lang: &English, input: &str) -> ProcessResult {
+pub fn process_with_metadata(lang: &Lexicon, input: &str) -> ProcessResult {
     // Default reasoner = the embedded English model itself (behavior-
     // preserving: English is both the linguistic substrate and the lexical
     // reasoner when no corpus is loaded).
@@ -333,7 +338,7 @@ fn multiword_surface_readings(
 /// stage functions. If `process_with_reasoner`'s stages 1-3 change, this
 /// function needs the matching update.
 fn parse_clause(
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     text: &str,
 ) -> Option<montague::Sem> {
@@ -407,7 +412,7 @@ fn parse_clause(
 /// caller proceeds with the ORIGINAL, unmodified pipeline over the whole
 /// input, unaffected.
 fn check_presupposed_clause(
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     input: &str,
 ) -> Option<trace_impls::ResponseResult> {
@@ -511,7 +516,7 @@ fn normalize_ascii_double_quotes(input: &str) -> String {
 /// concept reads its loaded gloss, and an unloaded concept abstains exactly as
 /// the embedded model already does.
 pub fn process_with_reasoner(
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     input: &str,
 ) -> ProcessResult {
@@ -2237,7 +2242,7 @@ fn is_capability_query(tokens: &[pr4xis_domains::cognitive::linguistics::text::T
 /// (docs/chat/index.html) consumes as structured self-description, not
 /// prose.
 fn answer_self_referential(
-    lang: &English,
+    lang: &Lexicon,
     tokens: &[pr4xis_domains::cognitive::linguistics::text::Token],
 ) -> trace_impls::ResponseResult {
     use pr4xis_domains::formal::information::schema::transport::Present;
@@ -2286,7 +2291,7 @@ fn answer_self_referential(
 /// (`pragmatics::response::jakobson_function_of_interjection`). The loaded
 /// WordNet `fw-greeting`/`fw-farewell`/`fw-politeness`/`fw-response-*` synset
 /// inventory is the source — never a hardcoded word list.
-fn is_phatic_interjection(word: &str, lang: &English) -> bool {
+fn is_phatic_interjection(word: &str, lang: &Lexicon) -> bool {
     use pr4xis_domains::cognitive::linguistics::lexicon::pos::LexicalEntry;
     use pr4xis_domains::cognitive::linguistics::pragmatics::response::jakobson_function_of_interjection;
     use pr4xis_domains::formal::information::communication::ontology::JakobsonFunction;
@@ -2317,7 +2322,7 @@ fn is_phatic_interjection(word: &str, lang: &English) -> bool {
 /// if the word is unknown to this lexicon altogether — fixes both: an
 /// ambiguous word with a real content reading, and a wholly unresolved one,
 /// both correctly block the short-circuit rather than silently licensing it.
-fn is_non_phatic_content_word(word: &str, lang: &English) -> bool {
+fn is_non_phatic_content_word(word: &str, lang: &Lexicon) -> bool {
     if is_phatic_interjection(word, lang) {
         return false;
     }
@@ -2346,7 +2351,7 @@ fn is_non_phatic_content_word(word: &str, lang: &English) -> bool {
 /// keeps its own answer path instead of being pre-empted.
 fn is_phatic(
     tokens: &[pr4xis_domains::cognitive::linguistics::text::Token],
-    lang: &English,
+    lang: &Lexicon,
 ) -> bool {
     let has_phatic = tokens.iter().any(|t| is_phatic_interjection(&t.word, lang));
     if !has_phatic {
@@ -3659,7 +3664,7 @@ impl pr4xis::ontology::Axiom for DefiniendumIsALexicalUnit {
         use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{self, ResponseContent};
         use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let composite = |word: &str, func: &str, arg: &str| montague::Sem::Pred {
             word: word.into(),
             role: montague::GrammaticalRole::Argument,
@@ -3736,7 +3741,7 @@ impl pr4xis::ontology::Axiom for DefinitionalSubjectCompoundAbstainsAsAUnit {
         use pr4xis::logic::proof::{SimpleCounterexample, SimpleProof};
         use pr4xis_domains::cognitive::linguistics::lambek::types::svo;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let tok = |word: &str, lambek_type| TypedToken {
             expression_use: ExpressionUse::Used,
             word: word.into(),
@@ -3827,7 +3832,7 @@ impl pr4xis::ontology::Axiom for DefineEnumeratesTheLoadedSenseInventory {
 
         // A polysemy fixture DEEPER than any historical cap: one lemma, seven
         // senses, each with a distinct gloss — built exactly like
-        // `English::sample`'s inline LMF.
+        // `english_sample`'s inline LMF.
         let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="polysemy-fixture" label="Polysemy" language="en" email="" license="" version="1.0" url="">
@@ -3854,7 +3859,7 @@ impl pr4xis::ontology::Axiom for DefineEnumeratesTheLoadedSenseInventory {
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
 
         let defined = define_word(&english, "bank").text;
         let glosses = [
@@ -4020,7 +4025,7 @@ impl pr4xis::ontology::Axiom for TwoEntityPathPrefersGlossOverlapAmongReachingPa
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let cut_ids = english.lookup("cut");
         let harm = english.lookup("harm")[0];
         let cut_wound = english
@@ -4122,7 +4127,7 @@ impl pr4xis::ontology::Axiom for VerbNetCorroborationScopedToSimilarityAndEquiva
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let cut = english.lookup("cut")[0];
         let end = english.lookup("end")[0];
 
@@ -4252,7 +4257,7 @@ impl pr4xis::ontology::Axiom for ConceptNetCorroborationComposesWithVerbNet {
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let cut = english.lookup("cut")[0];
         let end = english.lookup("end")[0];
 
@@ -4414,7 +4419,7 @@ impl pr4xis::ontology::Axiom for FrameNetCorroborationComposesWithVerbNetAndConc
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let cut = english.lookup("cut")[0];
         let end = english.lookup("end")[0];
 
@@ -4580,7 +4585,7 @@ impl pr4xis::ontology::Axiom for SumoCorroborationComposesWithVerbNetConceptNetA
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let cut = english.lookup("cut")[0];
         let end = english.lookup("end")[0];
 
@@ -4766,7 +4771,7 @@ impl pr4xis::ontology::Axiom for PropBankCorroborationComposesWithVerbNetConcept
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let cut = english.lookup("cut")[0];
         let cutting = english.lookup("cutting")[0];
         let end = english.lookup("end")[0];
@@ -5312,7 +5317,7 @@ impl pr4xis::ontology::Axiom for ChatExplorationEnumeratesTheLoadedInventory {
         else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
 
         // Property 1: single-word exploration realizes BOTH of `seal`'s
         // senses, not just the first-listed (device) one.
@@ -5627,7 +5632,7 @@ impl WasmSafeTimer {
 /// (`SelfModelInstance::with_catalog`); a caller that has loaded sources
 /// attaches them there. English is the one embedded base, so it is the
 /// only runtime corpus reflected here directly.
-pub fn loaded_ontologies(_lang: &English) -> Vec<Vocabulary> {
+pub fn loaded_ontologies(_lang: &Lexicon) -> Vec<Vocabulary> {
     let mut ontologies = describe_knowledge_base();
     ontologies.push(Vocabulary::from_ontology::<
         pr4xis_domains::cognitive::linguistics::lexicon::ontology::LexicalCategory,
@@ -5647,7 +5652,7 @@ pub fn loaded_ontologies(_lang: &English) -> Vec<Vocabulary> {
 /// [`SelfModelInstance`] carries the substrate ontologies; callers
 /// attach the loaded-source catalog (the knowledge boundary) via
 /// [`SelfModelInstance::with_catalog`].
-pub fn observe_self(lang: &English) -> SelfModelInstance {
+pub fn observe_self(lang: &Lexicon) -> SelfModelInstance {
     observe_self_with_loaded(lang, Vec::new())
 }
 
@@ -5659,7 +5664,7 @@ pub fn observe_self(lang: &English) -> SelfModelInstance {
 /// so `total_concepts`/`total_morphisms` MOVE the moment a corpus is loaded — the
 /// self-model is causally connected to what is loaded, not a vacuous fixed point.
 /// `loaded` is empty for the English-only path (then this is [`observe_self`]).
-pub fn observe_self_with_loaded(lang: &English, loaded: Vec<Vocabulary>) -> SelfModelInstance {
+pub fn observe_self_with_loaded(lang: &Lexicon, loaded: Vec<Vocabulary>) -> SelfModelInstance {
     let mut components = loaded_ontologies(lang);
     components.extend(loaded);
     SelfModelInstance::observe(components)
@@ -5670,12 +5675,12 @@ pub fn observe_self_with_loaded(lang: &English, loaded: Vec<Vocabulary>) -> Self
 /// boundary) should call `.to_json()` on the result themselves, and may
 /// first attach the source catalog via
 /// [`SelfModelInstance::with_catalog`].
-pub fn self_describe(lang: &English) -> SelfModelInstance {
+pub fn self_describe(lang: &Lexicon) -> SelfModelInstance {
     observe_self(lang)
 }
 
 /// [`self_describe`] over the live loaded set — see [`observe_self_with_loaded`].
-pub fn self_describe_with_loaded(lang: &English, loaded: Vec<Vocabulary>) -> SelfModelInstance {
+pub fn self_describe_with_loaded(lang: &Lexicon, loaded: Vec<Vocabulary>) -> SelfModelInstance {
     observe_self_with_loaded(lang, loaded)
 }
 
@@ -5686,9 +5691,9 @@ mod tests {
     use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
     use pr4xis_domains::formal::information::diagnostics::trace_functors::PipelineStep;
 
-    fn sample_english() -> English {
+    fn sample_english() -> Lexicon {
         // Use sample data for unit tests (fast, no WordNet needed)
-        English::sample()
+        english_sample()
     }
 
     /// The "Why?" layer end-to-end over the LIVE pipeline (doc §5.2): a plain
@@ -5716,7 +5721,7 @@ mod tests {
   </Lexicon>
 </LexicalResource>"#;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(
             CARE_LMF,
             OntologyName::new_static("caregiving_lexicon"),
@@ -5732,7 +5737,7 @@ mod tests {
         };
 
         // GROUNDED answer over the loaded lexicon — why names the loaded source.
-        let grounded = process_with_reasoner(composed.english(), &composed, "what is respite?");
+        let grounded = process_with_reasoner(composed.substrate(), &composed, "what is respite?");
         println!(
             "[grounded]   Q=what is respite?\n  outcome={}\n  response={}\n  why={:?}\n",
             label(&grounded.outcome),
@@ -5806,14 +5811,14 @@ mod tests {
     <Synset id="s-employer" ili="i2" partOfSpeech="n"><Definition>the party that employs a worker</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(LMF, OntologyName::new_static("care"))
             .expect("inline caregiving lexicon loads");
         let composed = ComposedReasoner::new(english, vec![std::rc::Rc::new(onto)]);
 
         // (a) A domain-loaded organization term: answers, exactly like "what
         // is DCH?" would — the loaded source specifically defines it.
-        let org = process_with_reasoner(composed.english(), &composed, "who is DCH?");
+        let org = process_with_reasoner(composed.substrate(), &composed, "who is DCH?");
         assert_eq!(
             org.outcome,
             ChatOutcome::Answered,
@@ -5830,7 +5835,7 @@ mod tests {
         // (b) The SAME loaded term, but possessive-anchored ("MY employer")
         // — a deictic, asker-specific referent no loaded ontology can
         // resolve, not a category definition. Must keep declining.
-        let personal = process_with_reasoner(composed.english(), &composed, "who is my employer?");
+        let personal = process_with_reasoner(composed.substrate(), &composed, "who is my employer?");
         assert!(
             matches!(personal.outcome, ChatOutcome::Abstained { .. }),
             "a possessive-anchored 'who is' must still decline honestly; got {:?} / {:?}",
@@ -5876,13 +5881,13 @@ mod tests {
     <Synset id="s-eligible" ili="i2" partOfSpeech="a"><Definition>qualified to be chosen or to participate</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(LMF, OntologyName::new_static("care"))
             .expect("inline caregiving lexicon loads");
         let composed = ComposedReasoner::new(english, vec![std::rc::Rc::new(onto)]);
 
         // "who is DCH?" -- genuine identity question, must still answer.
-        let identity = process_with_reasoner(composed.english(), &composed, "who is DCH?");
+        let identity = process_with_reasoner(composed.substrate(), &composed, "who is DCH?");
         assert_eq!(
             identity.outcome,
             ChatOutcome::Answered,
@@ -5894,7 +5899,7 @@ mod tests {
         // "who is eligible for DCH?" -- a copula IS present, but its
         // complement is the ADJECTIVE "eligible", not DCH. Must decline.
         let eligible =
-            process_with_reasoner(composed.english(), &composed, "who is eligible for DCH?");
+            process_with_reasoner(composed.substrate(), &composed, "who is eligible for DCH?");
         assert!(
             !matches!(eligible.outcome, ChatOutcome::Answered),
             "a copula predicating an ADJECTIVE must not confidently define the embedded entity; got {:?} / {:?}",
@@ -5936,7 +5941,7 @@ mod tests {
 </LexicalResource>"#;
         use pr4xis_domains::social::software::markup::xml::lmf::reader::read_wordnet;
         let wn = read_wordnet(LMF).expect("regression-guard LMF parses");
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let result = process_with_reasoner(&english, &english, "is a zeta a xenon?");
         assert_eq!(result.outcome, ChatOutcome::Answered);
         assert!(
@@ -5979,7 +5984,7 @@ mod tests {
     <Synset id="s-islamise" ili="i1" partOfSpeech="v"><Definition>convert to Islam</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
 
         // Neither lemmatization alone (exact-case) nor case-folding alone (on
         // the un-stemmed inflected surface) finds it.
@@ -6277,7 +6282,7 @@ mod tests {
     <Synset id="s-gamma" ili="i3" partOfSpeech="n"><Definition>third thing</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
 
         // "the alpha beta gamma" — a single unbroken compound-noun chain
         // (one determiner, three adjacent nouns, Levi 1978): ONE noun
@@ -6684,7 +6689,7 @@ mod loaded_corpus_demo {
     #[pr4xis::praxis_value(Honest, Verifiable)]
     #[test]
     fn what_is_a_title_answers_from_the_loaded_gloss_with_the_corpus_and_abstains_without() {
-        let english = English::sample();
+        let english = english_sample();
         let question = "what is a title";
         let gloss = title_gloss();
 
@@ -6706,7 +6711,7 @@ mod loaded_corpus_demo {
         //     via the ComposedReasoner, then ask the SAME question through the
         //     SAME pipeline. The answer is the loaded gloss. ---
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(statute_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(statute_corpus())]);
         let with = process_with_reasoner(&english, &composed, question).response;
         assert!(
             with.contains(gloss.as_str()),
@@ -6733,7 +6738,7 @@ mod loaded_corpus_demo {
         use pr4xis_runtime::archive::Archive;
         use pr4xis_runtime::definition::Definition;
 
-        let english = English::sample();
+        let english = english_sample();
         let question = "what is section 1514a";
         let gloss = "Civil action to protect against retaliation in fraud cases.";
 
@@ -6760,7 +6765,7 @@ mod loaded_corpus_demo {
         };
         let onto = materialize(archive, OntologyName::new_static("usc_test"))
             .expect("the multi-word-named ontology materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), vec![Rc::new(onto)]);
         assert!(
             composed.max_surface_words() >= 2,
             "the loaded surface 'section 1514a' is multi-word, so the recognizer is active"
@@ -6798,12 +6803,12 @@ mod loaded_corpus_demo {
   </owl:ObjectProperty>
 </rdf:RDF>"#;
 
-        let english = English::sample();
+        let english = english_sample();
         let ont = read_owl(OWL).expect("parse OWL");
         let vocab = LoadedOwlVocabulary::from_owl_ontology(&ont);
         let onto = owl_runtime_ontology(&vocab, OntologyName::new_static("cito"))
             .expect("the OWL vocabulary materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), vec![Rc::new(onto)]);
 
         let resp = process_with_reasoner(&english, &composed, "what is cites as evidence").response;
         assert!(
@@ -6821,10 +6826,10 @@ mod loaded_corpus_demo {
         // concept id (typed-disjoint from English's), and `define_word` reads
         // its gloss straight from the materialized ontology.
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(statute_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(statute_corpus())]);
 
         assert!(
-            English::sample().lookup("title").is_empty(),
+            english_sample().lookup("title").is_empty(),
             "precondition: the embedded model does not know 'title'"
         );
         let ids = composed.lookup("title");
@@ -6868,9 +6873,9 @@ mod loaded_corpus_demo {
         // by its OntologyName, success-marked. English-only names no loaded ontology.
         use pr4xis_domains::formal::information::diagnostics::trace_functors::TraceOntology;
 
-        let english = English::sample();
+        let english = english_sample();
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(statute_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(statute_corpus())]);
 
         let with = process_with_reasoner(&english, &composed, "what is a title");
         let provenance = with.trace.reasoned_over();
@@ -6882,7 +6887,7 @@ mod loaded_corpus_demo {
         );
 
         // English-only reasons over no loaded ontology — the contrast.
-        let without = process_with_reasoner(&english, &English::sample(), "what is a title");
+        let without = process_with_reasoner(&english, &english_sample(), "what is a title");
         assert!(
             !without
                 .trace
@@ -6900,9 +6905,9 @@ mod loaded_corpus_demo {
         // With the corpus, "title" resolves → Answered; without it, the turn
         // ABSTAINS and NAMES the unresolved surface (what to load), as a value —
         // not a string the UI has to sniff.
-        let english = English::sample();
+        let english = english_sample();
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(statute_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(statute_corpus())]);
 
         let answered = process_with_reasoner(&english, &composed, "what is a title");
         assert_eq!(
@@ -6912,7 +6917,7 @@ mod loaded_corpus_demo {
             answered.outcome
         );
 
-        let abstained = process_with_reasoner(&english, &English::sample(), "what is a title");
+        let abstained = process_with_reasoner(&english, &english_sample(), "what is a title");
         match abstained.outcome {
             ChatOutcome::Abstained { unresolved } => assert!(
                 unresolved.iter().any(|s| s == "title"),
@@ -6999,12 +7004,12 @@ mod loaded_corpus_demo {
         // mereology's answer shows the part-of EVIDENCE path through the
         // intermediate whole — not just the two endpoints.
         let composed = ComposedReasoner::new(
-            English::sample_static(),
+            english_sample_static(),
             vec![Rc::new(deep_parthood_corpus())],
         );
         let yes = answer_question(
             &composed,
-            English::sample_static(),
+            english_sample_static(),
             &[],
             "part of",
             &entity_args("clause", "title"),
@@ -7056,12 +7061,12 @@ mod loaded_corpus_demo {
         // the loaded ontology's MATERIALIZED Parthood closure — the structural
         // query Track C + §9 left dark (gloss worked; "is X part of Y" did not).
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(parthood_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(parthood_corpus())]);
         let args = entity_args("subsection", "section");
 
         let yes = answer_question(
             &composed,
-            English::sample_static(),
+            english_sample_static(),
             &[],
             "part of",
             &args,
@@ -7084,8 +7089,8 @@ mod loaded_corpus_demo {
         // English-only cannot witness Parthood: it has no relation lexicon
         // (relation_for_surface → None → Subsumption) and no loaded closure.
         let en_only = answer_question(
-            &English::sample(),
-            English::sample_static(),
+            &english_sample(),
+            english_sample_static(),
             &[],
             "part of",
             &args,
@@ -7104,10 +7109,10 @@ mod loaded_corpus_demo {
         // Parthood is antisymmetric (BFO:0000050): the whole is NOT part of its
         // part. The reverse-direction convenience that would mask this is gone.
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(parthood_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(parthood_corpus())]);
         let no = answer_question(
             &composed,
-            English::sample_static(),
+            english_sample_static(),
             &[],
             "part of",
             &entity_args("section", "subsection"),
@@ -7167,9 +7172,9 @@ mod loaded_corpus_demo {
         // the predicative question-copula parses S[q] → interpret lifts the
         // relation from the complement → answer_question reads the Parthood
         // closure. No constructed Sem — a person types the question.
-        let english = English::sample();
+        let english = english_sample();
         let composed = ComposedReasoner::new(
-            English::sample_static(),
+            english_sample_static(),
             vec![Rc::new(parthood_corpus_multiword())],
         );
         let question = "is section ninety part of title fifteen";
@@ -7213,9 +7218,9 @@ mod loaded_corpus_demo {
         // "section" — not a multi-word citation) now offers an NP reading, so
         // "is X part of Y" parses from raw text. Gated on loaded membership, so
         // English function words are untouched (process_taxonomy_question etc. green).
-        let english = English::sample();
+        let english = english_sample();
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(parthood_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(parthood_corpus())]);
         let question = "is subsection part of section";
 
         let with = process_with_reasoner(&english, &composed, question);
@@ -7282,9 +7287,9 @@ mod loaded_corpus_demo {
         // recite BOTH named terms' own gloss, from RAW TEXT (no constructed
         // Sem — a person types the question), not just whichever the
         // pre-existing single-leaf extraction happened to list first.
-        let english = English::sample();
+        let english = english_sample();
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(comparison_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(comparison_corpus())]);
         let question = "what is the difference between the budget and the plan";
 
         let with = process_with_reasoner(&english, &composed, question);
@@ -7321,9 +7326,9 @@ mod loaded_corpus_demo {
         // (`tokenize::find_list_coordinator_commas`'s real minting from raw
         // text, not a hand-spliced marker) flattens into ONE comparison-
         // relation body, and every one of the three glosses is recited.
-        let english = English::sample();
+        let english = english_sample();
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(comparison_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(comparison_corpus())]);
         let question = "what is the difference between the budget, the plan, and the forecast";
 
         let with = process_with_reasoner(&english, &composed, question);
@@ -7353,13 +7358,13 @@ mod loaded_corpus_demo {
         // subsection→section edge is Parthood, so "is X part of Y" is true but
         // "is X a Y" (the bare copula "is" → Subsumption fallback) is false.
         let composed =
-            ComposedReasoner::new(English::sample_static(), vec![Rc::new(parthood_corpus())]);
+            ComposedReasoner::new(english_sample_static(), vec![Rc::new(parthood_corpus())]);
         let args = entity_args("subsection", "section");
 
         assert_eq!(
             answer_question(
                 &composed,
-                English::sample_static(),
+                english_sample_static(),
                 &[],
                 "part of",
                 &args,
@@ -7372,7 +7377,7 @@ mod loaded_corpus_demo {
         assert_eq!(
             answer_question(
                 &composed,
-                English::sample_static(),
+                english_sample_static(),
                 &[],
                 "is",
                 &args,
@@ -7428,7 +7433,7 @@ mod legal_sources_base {
     }
 
     fn reasoner() -> ComposedReasoner {
-        ComposedReasoner::new(English::sample_static(), vec![Rc::new(legal_corpus())])
+        ComposedReasoner::new(english_sample_static(), vec![Rc::new(legal_corpus())])
     }
 
     /// Two `Sem::Concept` (NP) arguments naming the entities of a relational
@@ -7462,7 +7467,7 @@ mod legal_sources_base {
     /// outcome is `Answered`, the answer is from the ontology, the prose affirms,
     /// and the provenance credits LegalSources.
     fn assert_yes(question: &str) {
-        let r = process_with_reasoner(&English::sample(), &reasoner(), question);
+        let r = process_with_reasoner(&english_sample(), &reasoner(), question);
         assert_eq!(
             r.outcome,
             ChatOutcome::Answered,
@@ -7503,7 +7508,7 @@ mod legal_sources_base {
         // the Rust identifiers "LegalDocument"/"LegalSource" — and the answer
         // appends the LICENSING rule (is-a is transitive) with its citation, read
         // from the Relations ontology as data.
-        let r = process_with_reasoner(&English::sample(), &reasoner(), "is a statute a law");
+        let r = process_with_reasoner(&english_sample(), &reasoner(), "is a statute a law");
         assert!(
             r.response.contains("legal document"),
             "the middle rung renders its label 'legal document'; got {:?}",
@@ -7534,7 +7539,7 @@ mod legal_sources_base {
         // The direct edge Statute ⊑ LegalDocument is a SINGLE hop — no transitivity
         // is invoked, so the answer states the direct relation only (no licensing note).
         let r = process_with_reasoner(
-            &English::sample(),
+            &english_sample(),
             &reasoner(),
             "is a statute a legal document",
         );
@@ -7583,7 +7588,7 @@ mod legal_sources_base {
     #[test]
     fn what_is_a_statute_answers_from_the_loaded_gloss() {
         // A single-entity definitional question reads the LegalSources gloss.
-        let r = process_with_reasoner(&English::sample(), &reasoner(), "what is a statute");
+        let r = process_with_reasoner(&english_sample(), &reasoner(), "what is a statute");
         assert_eq!(r.outcome, ChatOutcome::Answered);
         assert!(r.from_ontology, "the gloss comes from the loaded ontology");
         assert!(
@@ -7611,7 +7616,7 @@ mod legal_sources_base {
         // (a derived disproof, the real directional negation the honesty fix keeps).
         let no = answer_question(
             &reasoner(),
-            English::sample_static(),
+            english_sample_static(),
             &[],
             "is",
             &entity_args("law", "statute"),
@@ -7641,7 +7646,7 @@ mod legal_sources_base {
         // way, no antisymmetric reverse, no opposition. The honesty fix ABSTAINS
         // (does not fabricate "a statute is not a regulation"): typed Abstained,
         // from_ontology false, taxonomy_checked recorded false (traversed, no proof).
-        let r = process_with_reasoner(&English::sample(), &reasoner(), "is a statute a regulation");
+        let r = process_with_reasoner(&english_sample(), &reasoner(), "is a statute a regulation");
         assert!(
             matches!(r.outcome, ChatOutcome::Abstained { .. }),
             "siblings must abstain, not assert a false No; got {:?} / {:?}",
@@ -7654,7 +7659,7 @@ mod legal_sources_base {
         // records the (child, parent, false) it traversed, but from_ontology is false.
         let a = answer_question(
             &reasoner(),
-            English::sample_static(),
+            english_sample_static(),
             &[],
             "is",
             &entity_args("statute", "regulation"),
@@ -7678,7 +7683,7 @@ mod legal_sources_base {
         // no edge between them. No path, no antisymmetric reverse, no opposition ⇒
         // abstain, never a false No. (Both surfaces DO resolve — the contrast with a
         // truly-unknown word that would collapse to a definition.)
-        let r = process_with_reasoner(&English::sample(), &reasoner(), "is a statute an animal");
+        let r = process_with_reasoner(&english_sample(), &reasoner(), "is a statute an animal");
         assert!(
             matches!(r.outcome, ChatOutcome::Abstained { .. }),
             "a cross-universe pair must abstain; got {:?} / {:?}",
@@ -7700,7 +7705,7 @@ mod legal_sources_base {
         // LegalDocument edge is later added.
         let a = answer_question(
             &reasoner(),
-            English::sample_static(),
+            english_sample_static(),
             &[],
             "is",
             &entity_args("case law", "legal document"),
@@ -7726,13 +7731,13 @@ mod legal_sources_base {
         // "statute"/"law" (the sample lexicon knows neither) and does NOT answer a
         // hardcoded Yes; WITH the base the SAME question answers Yes crediting
         // LegalSources.
-        let (without, _, _) = process(&English::sample(), "is a statute a law");
+        let (without, _, _) = process(&english_sample(), "is a statute a law");
         assert!(
             !without.to_lowercase().contains("yes"),
             "english-only must NOT answer a hardcoded Yes; got {without:?}"
         );
 
-        let with = process_with_reasoner(&English::sample(), &reasoner(), "is a statute a law");
+        let with = process_with_reasoner(&english_sample(), &reasoner(), "is a statute a law");
         assert_eq!(with.outcome, ChatOutcome::Answered);
         assert!(with.response.to_lowercase().contains("yes"));
         assert!(
@@ -7809,10 +7814,10 @@ mod into_english_base {
         let mut set = vec![Rc::new(onto)];
         pr4xis_domains::formal::meta::grounding::ground_loaded_set(
             &mut set,
-            English::sample_static(),
+            english_sample_static(),
         )
         .expect("the single-level menagerie grounds");
-        ComposedReasoner::new(English::sample_static(), set)
+        ComposedReasoner::new(english_sample_static(), set)
     }
 
     #[pr4xis::praxis_value(Extensible, Verifiable)]
@@ -7828,7 +7833,7 @@ mod into_english_base {
             "english_wordnet must never be a loaded ontology"
         );
 
-        let r = process_with_reasoner(&English::sample(), &composed, "is rex an animal");
+        let r = process_with_reasoner(&english_sample(), &composed, "is rex an animal");
         assert_eq!(
             r.outcome,
             ChatOutcome::Answered,
@@ -7872,7 +7877,7 @@ mod into_english_base {
         // The undeclared `salmon` (kind Mineral) carries no into-English typing, so
         // even though its surface is an animal word, the chat ABSTAINS (§9 — Policy B
         // / WSD surface-matching declined), never a fabricated Yes.
-        let r = process_with_reasoner(&English::sample(), &composed, "is salmon an animal");
+        let r = process_with_reasoner(&english_sample(), &composed, "is salmon an animal");
         assert!(
             matches!(r.outcome, ChatOutcome::Abstained { .. }),
             "an undeclared node must abstain (§9); got {:?} / {:?}",
@@ -7916,7 +7921,7 @@ mod dependability_demo {
 
     fn reasoner() -> ComposedReasoner {
         ComposedReasoner::new(
-            English::sample_static(),
+            english_sample_static(),
             vec![Rc::new(dependability_corpus())],
         )
     }
@@ -7934,7 +7939,7 @@ mod dependability_demo {
         // the answer renders it — never the Rust identifier "DormantFault". A
         // direct edge DormantFault ⊑ Fault, so a Yes crediting the loaded corpus.
         let r = process_with_reasoner(
-            &English::sample(),
+            &english_sample(),
             &reasoner(),
             "is a dormant fault a fault",
         );
@@ -7969,7 +7974,7 @@ mod dependability_demo {
         // chain, so the SAME transitivity licensing note appears — the rule is a
         // property of the relation, not of the legal domain.
         let r = process_with_reasoner(
-            &English::sample(),
+            &english_sample(),
             &reasoner(),
             "is a dormant fault a threat",
         );
@@ -7999,7 +8004,7 @@ mod dependability_demo {
         use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{self, ResponseContent};
         use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
 
-        let english = English::sample();
+        let english = english_sample();
         // "dog" and "cat" both resolve in the sample lexicon; "dog cat" does
         // not — the unresolvable-composite-with-resolving-leaves shape.
         let composite = montague::Sem::Pred {
@@ -8046,7 +8051,7 @@ mod dependability_demo {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn unresolved_reports_composite_leaves_never_the_minted_string() {
-        let english = English::sample();
+        let english = english_sample();
         let question = |pred: montague::Sem| montague::Sem::Question {
             predicate: "what".into(),
             arguments: vec![pred],
@@ -8114,7 +8119,7 @@ mod dependability_demo {
     <Synset id="s-caregiver" ili="i900" partOfSpeech="n"><Definition>a person who attends to the needs of a dependent individual</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(LMF, OntologyName::new_static("care"))
             .expect("inline caregiving lexicon loads");
         let composed = ComposedReasoner::new(english, vec![std::rc::Rc::new(onto)]);
@@ -8127,7 +8132,7 @@ mod dependability_demo {
         };
         let result = answer_question(
             &composed,
-            composed.english(),
+            composed.substrate(),
             &[],
             "who",
             core::slice::from_ref(&entity),
@@ -8172,7 +8177,7 @@ mod dependability_demo {
     <Synset id="s-employer" ili="i901" partOfSpeech="n"><Definition>an entity that hires and pays workers</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(LMF, OntologyName::new_static("care"))
             .expect("inline caregiving lexicon loads");
         let composed = ComposedReasoner::new(english, vec![std::rc::Rc::new(onto)]);
@@ -8190,7 +8195,7 @@ mod dependability_demo {
         }];
         let result = answer_question(
             &composed,
-            composed.english(),
+            composed.substrate(),
             &tokens,
             "who",
             core::slice::from_ref(&entity),
@@ -8251,7 +8256,7 @@ mod dependability_demo {
     /// `process_with_reasoner`), correctly isolates the quoted span as the
     /// sole entity and answers from its own gloss — not the garbled
     /// head-noun compound. Deliberately uses an EMBEDDED WordNet word
-    /// ("mammal", `English::sample`'s own fixture), not a loaded-lexicon
+    /// ("mammal", `english_sample`'s own fixture), not a loaded-lexicon
     /// one, for the quoted definiendum: a loaded surface gets an
     /// ADDITIONAL bare-noun(N) alternative type from `process_with_
     /// reasoner`'s separate "offer a determiner-attachable N reading"
@@ -8273,13 +8278,13 @@ mod dependability_demo {
     <Synset id="s-type" ili="i2" partOfSpeech="n"><Definition>a category of reportable incident</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(LMF, OntologyName::new_static("care"))
             .expect("inline caregiving lexicon loads");
         let composed = ComposedReasoner::new(english, vec![std::rc::Rc::new(onto)]);
 
         let result = process_with_reasoner(
-            composed.english(),
+            composed.substrate(),
             &composed,
             "What is the type \"mammal\"?",
         );
@@ -8376,7 +8381,7 @@ mod dependability_demo {
     /// as-a-unit resolution, exercised directly against an inline-LMF
     /// fixture (the same style as
     /// `noun_phrase_heads_collapses_an_unseparated_compound_run_to_its_head`),
-    /// including the two controls [`English::sample_static`] cannot host:
+    /// including the two controls [`english_sample_static`] cannot host:
     /// a compound that IS loaded as a unit (must return `None` — the
     /// existing definitional paths own it), and a collapsed multi-word
     /// constituent participating in a LARGER unloaded compound (the exact
@@ -8411,7 +8416,7 @@ mod dependability_demo {
     <Synset id="s-de" ili="i3" partOfSpeech="n"><Definition>a loaded collocation</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
         let tok = |word: &str, lambek_type| TypedToken {
             expression_use: ExpressionUse::Used,
             word: word.into(),
@@ -8604,7 +8609,7 @@ mod dependability_demo {
     #[test]
     fn what_is_a_dormant_fault_answers_from_the_avizienis_gloss() {
         // The definitional path reads the loaded Avizienis gloss for the concept.
-        let r = process_with_reasoner(&English::sample(), &reasoner(), "what is a dormant fault");
+        let r = process_with_reasoner(&english_sample(), &reasoner(), "what is a dormant fault");
         assert_eq!(r.outcome, ChatOutcome::Answered);
         assert!(r.from_ontology, "the gloss comes from the loaded ontology");
         assert!(
@@ -8624,14 +8629,14 @@ mod dependability_demo {
 /// Task #38: `answer_statement`'s two-entity truth-check (`verify_relational_claim`,
 /// shared with `answer_question`) and the presupposed-clause detector built on
 /// it (`check_presupposed_clause`). All against the small embedded sample
-/// corpus (`English::sample()`, no loaded ontology) — the same fast corpus
+/// corpus (`english_sample()`, no loaded ontology) — the same fast corpus
 /// `tests::process_taxonomy_question` already uses for "is a dog a mammal".
 #[cfg(test)]
 mod presupposition_verification {
     use super::*;
 
-    fn en() -> English {
-        English::sample()
+    fn en() -> Lexicon {
+        english_sample()
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -9092,7 +9097,7 @@ mod statute_definitions_reachability {
     fn what_does_x_mean_isolates_the_quoted_appositive_over_the_head_noun() {
         use pr4xis_domains::cognitive::linguistics::lambek::types::svo;
 
-        let en = English::sample_static();
+        let en = english_sample_static();
         let tokens = vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,

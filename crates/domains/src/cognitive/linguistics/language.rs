@@ -92,7 +92,7 @@ pub trait Language {
     /// searches up to when deciding whether a span is an already-known
     /// surface (so `correct_unknown_word_surfaces`'s per-word noisy-channel
     /// correction never mangles one word of it) — mirrors
-    /// [`LexicalReasoner::max_surface_words`](crate::cognitive::linguistics::english::ontology::LexicalReasoner::max_surface_words)'s
+    /// [`LexicalReasoner::max_surface_words`](crate::cognitive::linguistics::reasoner::LexicalReasoner::max_surface_words)'s
     /// identical rationale for a COMPOSED reasoner's REGISTERED domain
     /// surfaces; this is the language-lexicon-only half of the same bound.
     ///
@@ -105,6 +105,46 @@ pub trait Language {
     /// `English`'s own `max_multiword_surface_words` field doc).
     fn max_known_surface_words(&self) -> usize {
         1
+    }
+}
+
+/// The identity of the language a [`Lexicon`] carries — the per-language values
+/// the shared `impl Language for Lexicon` reads where the old concrete `English`
+/// type hardcoded literals. A [`Lexicon`] is nine language-neutral stores plus
+/// THIS: the loader (`english_from_wordnet` today, `hebrew::load` next) supplies
+/// it, so "which language is this?" is a constructor argument, never a type.
+///
+/// Deliberately NOT serialized into the store bundle: the frame format carries
+/// only the stores, and every load leg receives the identity from the same
+/// loader that knows which source it is reading — so the bundle bytes stay
+/// language-agnostic and byte-identical across this refactor.
+///
+/// [`Lexicon`]: crate::cognitive::linguistics::english::ontology::Lexicon
+#[derive(Debug, Clone)]
+pub struct LanguageIdentity {
+    /// Human-readable name — [`Language::name`] reads this ("English").
+    pub name: &'static str,
+    /// ISO 639-1 code — [`Language::code`] reads this ("en").
+    pub code: &'static str,
+    /// The dual-route lemmatizer wired into `lexical_lookup_all`'s
+    /// morphological analysis, when this language has one. `None` disables
+    /// that analysis block entirely (honest degradation for a language whose
+    /// inflection is answered by its own [`MorphologicalRule`]s instead) —
+    /// the generation-direction checks inside the block (`ing_form`,
+    /// participle, plural) are keyed to the English route and run only when
+    /// it is wired.
+    pub lemmatizer: Option<super::morphology::lemmatizer::Language>,
+}
+
+/// English's [`LanguageIdentity`] — the values the concrete `English` type used
+/// to hardcode, now data the English loaders pass to [`Lexicon`] construction.
+///
+/// [`Lexicon`]: crate::cognitive::linguistics::english::ontology::Lexicon
+pub fn english_identity() -> LanguageIdentity {
+    LanguageIdentity {
+        name: "English",
+        code: "en",
+        lemmatizer: Some(super::morphology::lemmatizer::Language::English),
     }
 }
 
@@ -786,8 +826,8 @@ mod feature_decoders {
 /// Maps language-agnostic static arrays (produced at build time)
 /// to a live Language instance. Zero XML parsing.
 pub fn from_codegen(
-    data: &pr4xis::codegen_data::CodegenData<super::english::English>,
-) -> super::english::English {
+    data: &pr4xis::codegen_data::CodegenData<super::english::Lexicon>,
+) -> super::english::Lexicon {
     use super::english::{Concept, ConceptId, SenseId};
 
     // Delegate to the canonical WN-LMF tag parser so the codegen→Language
@@ -872,7 +912,8 @@ pub fn from_codegen(
     let writing = super::orthography::english_writing_system();
     let morphology = super::morphology::english::english_rules();
 
-    super::english::English::new(
+    super::english::Lexicon::new(
+        english_identity(),
         concepts,
         word_index,
         taxonomy_children,
@@ -933,7 +974,7 @@ mod tests {
     #[test]
     fn english_language_trait() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         assert_eq!(en.name(), "English");
         assert_eq!(en.code(), "en");
         assert_eq!(en.writing_system().direction, Direction::LeftToRight);
@@ -944,7 +985,7 @@ mod tests {
     #[test]
     fn lexical_lookup_function_word() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let the = en.lexical_lookup("the").unwrap();
         assert_eq!(the.pos_tag(), PosTag::Determiner);
     }
@@ -953,7 +994,7 @@ mod tests {
     #[test]
     fn lexical_lookup_content_word() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let dog = en.lexical_lookup("dog").unwrap();
         assert_eq!(dog.pos_tag(), PosTag::Noun);
     }
@@ -962,7 +1003,7 @@ mod tests {
     #[test]
     fn lexical_lookup_copula() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let is = en.lexical_lookup("is").unwrap();
         assert_eq!(is.pos_tag(), PosTag::Copula);
     }
@@ -971,7 +1012,7 @@ mod tests {
     #[test]
     fn lexical_lookup_interrogative_pronoun() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let what = en.lexical_lookup("what").unwrap();
         assert!(what.is_interrogative());
         assert!(!what.is_anaphoric());
@@ -981,7 +1022,7 @@ mod tests {
     #[test]
     fn lexical_lookup_personal_pronoun() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let it = en.lexical_lookup("it").unwrap();
         assert!(it.is_anaphoric());
         assert!(!it.is_interrogative());
@@ -991,7 +1032,7 @@ mod tests {
     #[test]
     fn lexical_lookup_unknown() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         assert!(en.lexical_lookup("xyzzy").is_none());
     }
 
@@ -999,7 +1040,7 @@ mod tests {
     #[test]
     fn known_words_includes_both() {
         let wn = sample_wn();
-        let en = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let en = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let words = en.known_words();
         assert!(words.contains(&"the")); // function word
         assert!(words.contains(&"dog")); // content word
@@ -1025,7 +1066,7 @@ mod tests {
     #[test]
     fn pregroup_the_dog_runs() {
         let wn = sample_wn();
-        let lang = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let lang = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
 
         let words = ["the", "dog", "runs"];
         let types: Vec<pregroup::PregroupType> = words
@@ -1052,7 +1093,7 @@ mod tests {
     #[test]
     fn pregroup_she_sees_the_dog() {
         let wn = sample_wn();
-        let lang = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let lang = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
 
         let words = ["she", "sees", "the", "dog"];
         let types: Vec<pregroup::PregroupType> = words
@@ -1083,7 +1124,7 @@ mod tests {
     #[test]
     fn every_function_word_has_pregroup_type() {
         let wn = sample_wn();
-        let lang = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let lang = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         for word in ["the", "a", "is", "she", "it", "what", "and", "in", "not"] {
             let pts = lang.pregroup_types(word);
             assert!(

@@ -53,9 +53,11 @@
 #[allow(unused_imports)]
 use alloc::{format, string::String, string::ToString, vec, vec::Vec};
 
-use crate::cognitive::linguistics::english::ontology::English;
+use crate::cognitive::linguistics::english::ontology::Lexicon;
 use crate::cognitive::linguistics::lemon::lexicon::{ConceptRef, Form, Sense};
 use crate::cognitive::linguistics::morphology::lemmatizer::{Language, lemmatize};
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 // ─────────────────────────────────────────────────────────────────────
 // Types
@@ -100,7 +102,7 @@ impl LemmaSenseMapping {
 /// `form.lang` is not currently checked — the adjunction assumes
 /// English-language `Form`s. Future multi-language wordnets would
 /// dispatch on `lang` to the matching wordnet instance.
-pub fn resolve_form_to_senses(form: &Form, english: &English) -> Vec<Sense> {
+pub fn resolve_form_to_senses(form: &Form, english: &Lexicon) -> Vec<Sense> {
     let direct = senses_for_word(&form.written_rep, english);
     if !direct.is_empty() {
         return direct;
@@ -121,7 +123,7 @@ pub fn resolve_form_to_senses(form: &Form, english: &English) -> Vec<Sense> {
     Vec::new()
 }
 
-fn senses_for_word(written_rep: &str, english: &English) -> Vec<Sense> {
+fn senses_for_word(written_rep: &str, english: &Lexicon) -> Vec<Sense> {
     let concept_ids = english.lookup(written_rep);
     concept_ids
         .iter()
@@ -136,7 +138,7 @@ fn senses_for_word(written_rep: &str, english: &English) -> Vec<Sense> {
 }
 
 /// Resolve a list of `Form`s to per-lemma sense mappings.
-pub fn resolve_lemmas_to_senses(forms: &[Form], english: &English) -> Vec<LemmaSenseMapping> {
+pub fn resolve_lemmas_to_senses(forms: &[Form], english: &Lexicon) -> Vec<LemmaSenseMapping> {
     forms
         .iter()
         .map(|f| LemmaSenseMapping {
@@ -158,7 +160,7 @@ pub fn resolve_lemmas_to_senses(forms: &[Form], english: &English) -> Vec<LemmaS
 ///    by a bigram match.
 ///
 /// Returns one `LemmaSenseMapping` per content lemma.
-pub fn resolve_term_name_to_senses(term_name: &str, english: &English) -> Vec<LemmaSenseMapping> {
+pub fn resolve_term_name_to_senses(term_name: &str, english: &Lexicon) -> Vec<LemmaSenseMapping> {
     let lemmas = super::term_extractor::extract_lemmas(term_name);
     if lemmas.is_empty() {
         return Vec::new();
@@ -208,13 +210,12 @@ pub fn resolve_term_name_to_senses(term_name: &str, english: &English) -> Vec<Le
 /// `cognitive::linguistics::lambek::integration_tests`.
 #[cfg(test)]
 pub mod test_helpers {
-    use super::English;
-    use crate::cognitive::linguistics::english::english_loaded;
+    use crate::cognitive::linguistics::english::{Lexicon, english_loaded};
 
     /// The shared full English WordNet, loaded ONCE per process via
     /// [`english_loaded`]: the content-addressed compact `.prx` archive when
     /// present (~ms), else the WN-LMF XML parse.
-    pub fn cached_english() -> &'static English {
+    pub fn cached_english() -> &'static Lexicon {
         english_loaded()
     }
 }
@@ -284,9 +285,9 @@ mod tests {
   </Lexicon>
 </LexicalResource>"#;
 
-    fn sample_english() -> English {
+    fn sample_english() -> Lexicon {
         let wn = lmf::reader::read_wordnet(SAMPLE_LMF).expect("sample WordNet parses");
-        English::from_wordnet(&wn)
+        english_from_wordnet(&wn)
     }
 
     fn en_form(word: &str) -> Form {
@@ -377,7 +378,7 @@ mod tests {
   </Lexicon>
 </LexicalResource>"#;
         let wn = lmf::reader::read_wordnet(BIGRAM_LMF).expect("bigram LMF parses");
-        let en = English::from_wordnet(&wn);
+        let en = english_from_wordnet(&wn);
         // "compensatory" alone isn't in WordNet; "damages" is.
         // The bigram "compensatory damages" IS in WordNet — so both
         // tokens should resolve via the bigram path.

@@ -81,7 +81,7 @@ use pr4xis::ontology::meta::{Citation, Label, ModulePath, OntologyName, Provenan
 use super::ontology::XsdRelationKind;
 use super::ontology::{XsdCategory, XsdConcept, XsdRelation};
 use super::uslm_vocabulary::is_uslm_vocabulary;
-use crate::cognitive::linguistics::english::ontology::English;
+use crate::cognitive::linguistics::english::ontology::Lexicon;
 use crate::social::judicial::statute_structure::english_adjunction::{
     LemmaSenseMapping, resolve_form_to_senses, resolve_term_name_to_senses,
 };
@@ -668,7 +668,7 @@ fn classify_char(ch: char) -> CharClass {
 /// identifier (function-words and digits are filtered out by the
 /// underlying extractor). An identifier with zero content words
 /// (e.g. just `"_"` or `"42"`) yields an empty Vec.
-pub fn project_name(local_name: &str, english: &English) -> Vec<LemmaSenseMapping> {
+pub fn project_name(local_name: &str, english: &Lexicon) -> Vec<LemmaSenseMapping> {
     // Step 1+2: decompose, then run the bigram-aware resolver. We
     // feed the decomposed tokens joined by spaces so the existing
     // `extract_lemmas` does its stopword + dedup pass.
@@ -708,7 +708,7 @@ pub fn project_name(local_name: &str, english: &English) -> Vec<LemmaSenseMappin
 /// Returns one [`LemmaSenseMapping`] per *distinct* content lemma.
 /// Repeated lemmas are deduplicated (the same word doesn't carry
 /// new information on repetition).
-pub fn project_documentation(text: &str, english: &English) -> Vec<LemmaSenseMapping> {
+pub fn project_documentation(text: &str, english: &Lexicon) -> Vec<LemmaSenseMapping> {
     // `extract_lemmas` is the praxis-way tokenizer for English prose
     // — it loads its stopword set from
     // `data/function-words/english.xml` (OLiA-grounded) and filters
@@ -865,7 +865,7 @@ pub fn is_schema_vocabulary(name: &str) -> bool {
 pub fn project_named_component(
     concept: XsdConcept,
     local_name: &str,
-    english: &English,
+    english: &Lexicon,
 ) -> NamedComponentProjection {
     // Whole-name match against loaded ontologies + the statutory-
     // term-of-art classifier (no decomposition). This is the
@@ -1035,9 +1035,10 @@ mod tests {
   </Lexicon>
 </LexicalResource>"#;
 
-    fn sample_english() -> English {
+    fn sample_english() -> Lexicon {
+        use crate::cognitive::linguistics::english::english_from_wordnet;
         let wn = lmf::reader::read_wordnet(SAMPLE_LMF).expect("sample LMF parses");
-        English::from_wordnet(&wn)
+        english_from_wordnet(&wn)
     }
 
     // ── Category + functor laws ──────────────────────────────────────
@@ -1619,7 +1620,7 @@ mod tests {
         Some(slice[start..end].to_string())
     }
 
-    fn cached_english() -> &'static English {
+    fn cached_english() -> &'static Lexicon {
         use crate::social::judicial::statute_structure::english_adjunction::test_helpers::cached_english;
         cached_english()
     }

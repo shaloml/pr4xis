@@ -35,9 +35,10 @@ use pr4xis_domains::applied::data_provisioning::chat_lexicons::definitional_lexi
 use pr4xis_domains::applied::data_provisioning::registry::data_sources;
 use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
 use pr4xis_domains::cognitive::linguistics::english::bridge::{CONCEPT_KIND, SUBSUMPTION_REL};
-use pr4xis_domains::cognitive::linguistics::english::{English, LexicalReasoner, english_loaded};
+use pr4xis_domains::cognitive::linguistics::english::{Lexicon, LexicalReasoner, english_loaded};
 use pr4xis_runtime::ontology::RuntimeOntology;
 use praxis_corpus_tests::{load_wordnet_corpus, require};
+use pr4xis_domains::cognitive::linguistics::english::{english_sample_static};
 
 /// A registered seed for the deterministic sampler — identical run-to-run.
 const LEXICON_SEED: u64 = 0x1E71_C0DE_2026_0714;
@@ -65,7 +66,7 @@ fn registered_lexicons() -> Vec<Rc<RuntimeOntology>> {
 
 /// The full-WordNet English substrate, provisioned-or-HARD-FAIL (tests do
 /// not skip; a bare checkout is told to run `pr4xis update english_wordnet`).
-fn corpus_english() -> &'static English {
+fn corpus_english() -> &'static Lexicon {
     let wn = load_wordnet_corpus();
     require(wn.english(), "english_wordnet");
     english_loaded()
@@ -87,7 +88,7 @@ fn every_lexicon_gloss_defines_and_every_hypernym_edge_affirms() {
     // every closure pair emits a case. (Questions/expectations are label and
     // gloss STRINGS from the lexicons' own archives — identical under the
     // production reasoner below.)
-    let generator = ComposedReasoner::new(English::sample_static(), lexicons.clone());
+    let generator = ComposedReasoner::new(english_sample_static(), lexicons.clone());
     // The ANSWERING composition: what the CLI/wasm hosts actually run.
     let production = ComposedReasoner::new(english, lexicons.clone());
     let frames = Frames::from_realization();

@@ -105,7 +105,7 @@ fn registered_lexicons() -> Vec<Rc<RuntimeOntology>> {
 /// `crate::caregiver::setup_reasoner`'s own doc now documents.
 pub fn setup_reasoner() -> (
     ComposedReasoner,
-    &'static pr4xis_domains::cognitive::linguistics::english::English,
+    &'static pr4xis_domains::cognitive::linguistics::english::Lexicon,
 ) {
     let english = english_loaded();
     let mut lexicons = registered_lexicons();
@@ -129,7 +129,7 @@ pub fn classify_label(index: usize) -> String {
 /// Classify one already-loaded `case` against an already-built `reasoner`.
 fn classify_with_reasoner(
     reasoner: &ComposedReasoner,
-    english: &'static pr4xis_domains::cognitive::linguistics::english::English,
+    english: &'static pr4xis_domains::cognitive::linguistics::english::Lexicon,
     case: &AdversarialQuestion,
 ) -> String {
     let result = pr4xis_chat::process_with_reasoner(english, reasoner, &case.question);

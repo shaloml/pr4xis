@@ -13,12 +13,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cognitive::linguistics::english::{English, english_loaded};
+    use crate::cognitive::linguistics::english::{Lexicon, english_loaded};
 
     /// Full English via the shared `english_loaded()` fast path (the compact
     /// `.prx` archive when present, else the WN-LMF parse) — parsed once per
     /// process rather than re-read fresh on every call.
-    fn english() -> &'static English {
+    fn english() -> &'static Lexicon {
         english_loaded()
     }
 

@@ -4,7 +4,7 @@
 //! table. It takes raw bytes (the fetched file contents), decodes them
 //! through the existing XML pipeline, and returns a typed `WordNet`
 //! instance. Callers that want a fully-loaded English ontology then feed
-//! the `WordNet` through `English::from_wordnet`.
+//! the `WordNet` through `english_from_wordnet`.
 //!
 //! **This decoder does not reimplement any XML parsing.** It delegates to:
 //!

@@ -34,7 +34,7 @@ use pr4xis_domains::cognitive::linguistics::english::bridge::{
 use pr4xis_domains::cognitive::linguistics::english::store_bundle::{
     STORE_NAMES, encode_store_bundle, store_bundle_frames,
 };
-use pr4xis_domains::cognitive::linguistics::english::{ConceptId, English, english_loaded};
+use pr4xis_domains::cognitive::linguistics::english::{ConceptId, english_loaded};
 use pr4xis_domains::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
 use pr4xis_domains::formal::meta::well_behaved_lens::{
     AchievedFidelity, CompletenessReport, DecompileKind, RoundTripFidelity as Tier,
@@ -57,6 +57,7 @@ use pr4xis_domains::social::software::markup::xml::lmf::writer::{
 };
 use pr4xis_domains::social::software::markup::xml::owl::prx::prx_archive_address;
 use pr4xis_runtime::address::ContentAddress;
+use pr4xis_domains::cognitive::linguistics::english::{english_from_wordnet};
 
 /// The WN-LMF corpus, parsed once. `sources` is empty on a fresh checkout that
 /// hasn't provisioned the XML (`pr4xis update`); each test then HARD-FAILS via `require` (tests do not skip).
@@ -164,7 +165,7 @@ fn prx_gz_round_trips_to_english() {
         let loaded = load_compact_english_prx_gz_gated(&prx_gz, &pin, name)
             .expect("the emitted .prx.gz loads through the content gate");
         let load_ms = t.elapsed().as_secs_f64() * 1e3;
-        let reference = English::from_wordnet(wn);
+        let reference = english_from_wordnet(wn);
 
         assert_eq!(
             loaded.concept_count(),
@@ -213,7 +214,7 @@ fn prx_gz_round_trips_to_english() {
 /// loader depends on:
 ///
 /// 1. **Reasoning-equivalence** — the compact-gated `English` has the same
-///    `concept_count` and word→concept index as `English::from_wordnet` over a
+///    `concept_count` and word→concept index as `english_from_wordnet` over a
 ///    fresh parse of the source (so a chat loaded from the compact `.prx`
 ///    reasons identically).
 /// 2. **Compactness (the product metric)** — the compact `.prx.gz` is smaller
@@ -240,7 +241,7 @@ fn compact_english_prx_keystone_gate_over_real_corpus() {
     // ── XML path (the loader's fallback): parse + materialize, timed. Doubles
     //    as the reasoning-equivalence reference. ──
     let t = std::time::Instant::now();
-    let reference = English::from_wordnet(&read_wordnet(text).expect("parse WN-LMF source"));
+    let reference = english_from_wordnet(&read_wordnet(text).expect("parse WN-LMF source"));
     let xml_ms = t.elapsed().as_secs_f64() * 1e3;
 
     // ── emit + address (the two pure functions `pr4xis compile --compact` and
@@ -342,7 +343,7 @@ fn compact_english_prx_keystone_gate_over_real_corpus() {
 /// ITSELF (not just the wrapped fns the keystone gate exercises) and asserts
 /// that whichever branch its `OnceLock` selects — the compact `.prx` fast path
 /// or the WN-LMF XML fallback — materializes the SAME `English` as a fresh
-/// `English::from_wordnet` parse of the on-disk source: a rich corpus
+/// `english_from_wordnet` parse of the on-disk source: a rich corpus
 /// (>100k concepts), an identical `concept_count`, and an identical
 /// word→concept index. The runtime's chosen path must produce the authoritative
 /// English. HARD-FAILS via `require` when the 89 MB corpus is not provisioned (tests do not skip).
@@ -353,7 +354,7 @@ fn english_loaded_dispatcher_matches_from_wordnet() {
     // The authoritative reference: a fresh parse + materialization of the
     // on-disk source — the same English every other gate measures against.
     let reference =
-        English::from_wordnet(&read_wordnet(core::str::from_utf8(&en.source).unwrap()).unwrap());
+        english_from_wordnet(&read_wordnet(core::str::from_utf8(&en.source).unwrap()).unwrap());
 
     // Drive the runtime dispatcher itself. Whatever branch it picks must agree
     // with the reference.
@@ -395,8 +396,8 @@ fn compact_is_reasoning_equivalent_and_small() {
         // decoded (synthetic-id) WordNet build the SAME English — same
         // concept count and same word→concept index (the integer addressing
         // preserves every ConceptId, since both assign by synset order).
-        let e_orig = English::from_wordnet(wn);
-        let e_compact = English::from_wordnet(&wn2);
+        let e_orig = english_from_wordnet(wn);
+        let e_compact = english_from_wordnet(&wn2);
         assert_eq!(
             e_orig.concept_count(),
             e_compact.concept_count(),
@@ -423,8 +424,8 @@ fn compact_is_reasoning_equivalent_and_small() {
 }
 
 /// The full Open English WordNet 2025 corpus (≈89 MB on disk) emits and
-/// round-trips through the gate, materializing a rich [`English`] whose
-/// `concept_count` matches `English::from_wordnet`. Gated on the on-disk
+/// round-trips through the gate, materializing a rich [`Lexicon`] whose
+/// `concept_count` matches `english_from_wordnet`. Gated on the on-disk
 /// file via `require` — a plain checkout that hasn't provisioned the data
 /// HARD-FAILS here naming `pr4xis update english_wordnet` (tests do not
 /// skip). Heavy, so it is the on-disk-only corroboration of the cheap
@@ -433,7 +434,7 @@ fn compact_is_reasoning_equivalent_and_small() {
 fn wordnet_full_corpus_emit_then_load_matches_from_wordnet() {
     let en = require(WORDNET.english(), "english_wordnet");
     let source = &en.source;
-    let reference = English::from_wordnet(&en.wn);
+    let reference = english_from_wordnet(&en.wn);
 
     let prx_gz = emit_wordnet_prx_gz(source, FX_NAME, FX_VERSION, FX_URL).expect("emit");
     let archive_pin = LockDigest::address(prx_archive_address(&prx_gz).expect("archive address"));
@@ -917,7 +918,7 @@ fn store_bundle_keystone_gate_over_real_corpus() {
     // The REFERENCE: from_wordnet over the SUCCINCT DECODE — exactly the
     // English the compact fast path materialized at load time (the succinct
     // codec mints synthetic ids, so the reference must ride the same decode).
-    let reference = English::from_wordnet(&decode(&from_succinct(&to_succinct(&encode(&en.wn)))));
+    let reference = english_from_wordnet(&decode(&from_succinct(&to_succinct(&encode(&en.wn)))));
 
     // ── emit (the pure function `pr4xis compile` and the wasm build.rs run) ──
     let bundle_gz = emit_english_store_bundle_gz(source).expect("emit the store bundle");

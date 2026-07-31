@@ -4,14 +4,14 @@ use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec}
 use super::reduce::*;
 use super::tokenize;
 use super::types::*;
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::Lexicon;
 use crate::social::software::markup::xml::lmf;
 
 /// Sample English language for tokenizer tests.
 /// Content words come from this WordNet; function words are built automatically.
-fn sample_lang() -> English {
+fn sample_lang() -> Lexicon {
     let wn = lmf::reader::read_wordnet(SAMPLE_TOKENIZE_LMF).unwrap();
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 const SAMPLE_TOKENIZE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -325,6 +325,7 @@ mod prop {
 // =============================================================================
 
 use super::montague;
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
@@ -346,9 +347,9 @@ const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </Lexicon>
 </LexicalResource>"#;
 
-fn sample_english() -> English {
+fn sample_english() -> Lexicon {
     let wn = lmf::reader::read_wordnet(SAMPLE_LMF).unwrap();
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 #[pr4xis::praxis_value(Verifiable)]

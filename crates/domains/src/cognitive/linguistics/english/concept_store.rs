@@ -27,7 +27,7 @@
 //!
 //! Records are addressed by index: a synset's [`ConceptId`] is exactly its
 //! position in the archive (assigned as `ConceptId::new(idx)` at
-//! [`from_wordnet`](super::ontology::English::from_wordnet) time), so
+//! [`from_wordnet`](super::ontology::english_from_wordnet) time), so
 //! [`ConceptStore::get`] is a bounds-checked index — no id is stored per record.
 //!
 //! # Reads: [`ConceptView`]
@@ -610,7 +610,7 @@ mod archived {
 
     /// `ConceptStore` is `Sync`: its only fields are an [`AlignedVec`] (which rkyv
     /// declares `Send + Sync`) and a `usize` — no interior mutability. This keeps
-    /// `English`'s process-wide `OnceLock<English>` static valid.
+    /// `English`'s process-wide `OnceLock<Lexicon>` static valid.
     const _: fn() = || {
         fn assert_sync<T: Sync>() {}
         assert_sync::<ConceptStore>();

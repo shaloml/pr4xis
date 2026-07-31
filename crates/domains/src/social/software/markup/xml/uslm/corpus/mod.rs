@@ -19,7 +19,7 @@
 //!
 //! `UsCode` is the root corpus aggregate: every U.S. Code section
 //! loaded from USLM XML at build time. Parallel to
-//! [`crate::cognitive::linguistics::english::English`] for WordNet.
+//! [`crate::cognitive::linguistics::english::Lexicon`] for WordNet.
 //!
 //! ```text
 //! USLM XML  ─►  pr4xis::codegen::usc_corpus  ─►  CodegenData<UsCode>
@@ -609,7 +609,7 @@ impl UsCode {
     /// Per the M4.δ.7.a design note, this is the
     /// canonical path [`loaded()`] uses to materialize the corpus
     /// from on-disk USLM XML — the WordNet pattern, mirroring
-    /// [`crate::cognitive::linguistics::english::English::from_wordnet`].
+    /// [`crate::cognitive::linguistics::english::english_from_wordnet`].
     ///
     /// Replaces the build-time codegen aggregate static that hit
     /// rustc's compile-time memory ceiling at ~85 MB of input XML.
@@ -708,7 +708,7 @@ impl UsCode {
 
     /// Minimal sample U.S. Code corpus for testing — two synthetic
     /// sections (Title 18 § 1514A and Title 49 § 42121). Mirrors the
-    /// fixture pattern used by [`crate::cognitive::linguistics::english::English::sample`]
+    /// fixture pattern used by [`crate::cognitive::linguistics::english::english_sample`]
     /// for unit tests that exercise a downstream consumer without
     /// requiring the full LRC USLM XML to be present on disk.
     pub fn sample() -> Self {

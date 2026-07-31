@@ -15,7 +15,7 @@ use pr4xis_chat::ChatOutcome;
 use pr4xis_domains::applied::data_provisioning::chat_lexicons::definitional_lexicon_runtime_ontology;
 use pr4xis_domains::applied::data_provisioning::registry::data_sources;
 use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
-use pr4xis_domains::cognitive::linguistics::english::{English, LexicalReasoner, english_loaded};
+use pr4xis_domains::cognitive::linguistics::english::{Lexicon, LexicalReasoner, english_loaded};
 use pr4xis_domains::social::software::markup::xml::uslm::corpus::bridge::usc_runtime_ontology_from_cached_defines;
 use pr4xis_domains::social::software::markup::xml::uslm::corpus::prx::load_usc_defines_overlay_from_disk;
 use pr4xis_runtime::ontology::RuntimeOntology;
@@ -148,7 +148,7 @@ pub fn usc_with_defines_overlay() -> Option<Rc<RuntimeOntology>> {
 /// routed through, matching `crates/cli/src/main.rs`'s `run_chat` load
 /// order exactly (LegalSources base aside, which this test corpus's
 /// questions never need).
-pub fn setup_reasoner() -> (ComposedReasoner, &'static English) {
+pub fn setup_reasoner() -> (ComposedReasoner, &'static Lexicon) {
     let english = english_loaded();
     let mut lexicons = registered_lexicons();
     assert!(
@@ -285,7 +285,7 @@ pub fn classify_case(
 /// it, avoiding the 2.71s `setup_reasoner()` rebuild on every question).
 fn classify_with_reasoner(
     reasoner: &ComposedReasoner,
-    english: &'static English,
+    english: &'static Lexicon,
     case: &HarvestedQuestion,
 ) -> String {
     let result = pr4xis_chat::process_with_reasoner(english, reasoner, &case.question);

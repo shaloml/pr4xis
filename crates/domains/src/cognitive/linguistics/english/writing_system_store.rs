@@ -110,7 +110,7 @@ mod archived {
 
     /// `WritingSystemStore` is `Sync`: its only field is an [`AlignedVec`] (rkyv
     /// declares it `Send + Sync`) — no interior mutability. Keeps `English`'s
-    /// process-wide `OnceLock<English>` static valid.
+    /// process-wide `OnceLock<Lexicon>` static valid.
     const _: fn() = || {
         fn assert_sync<T: Sync>() {}
         assert_sync::<WritingSystemStore>();

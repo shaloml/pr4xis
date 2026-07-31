@@ -2,7 +2,7 @@
 //! loaded `.prx` ontologies, presented as ONE [`LexicalReasoner`].
 //!
 //! This is the runtime convergence point for the demo: a chat that "consults a
-//! loaded corpus, understood through English". The embedded [`English`] model is
+//! loaded corpus, understood through English". The embedded [`Lexicon`] model is
 //! the always-present substrate; each [`RuntimeOntology`] loaded from a `.prx`
 //! is INDEXED into the same lexical surface by reading the OntoLex-Lemon
 //! lexicalization channel the archive itself carries AS DATA — every node's own
@@ -64,9 +64,9 @@ use crate::applied::data_provisioning::registry::data_sources;
 use crate::cognitive::linguistics::english::bridge::{
     ENGLISH_ONTOLOGY, FORM_KIND, synset_definition,
 };
-use crate::cognitive::linguistics::english::english_loaded;
+use crate::cognitive::linguistics::english::{english_loaded, english_sample_static};
 use crate::cognitive::linguistics::english::{
-    ConceptId, ConceptView, DefinitionSources, English, LexicalReasoner, derivation_relation_kind,
+    ConceptId, ConceptView, DefinitionSources, Lexicon, LexicalReasoner, derivation_relation_kind,
     domain_topic_relation_kind, exemplifies_relation_kind, has_domain_topic_relation_kind,
     is_exemplified_by_relation_kind, pertainym_relation_kind,
 };
@@ -79,6 +79,8 @@ use crate::formal::relations::ontology::{opposition_relation_kind, parthood_rela
 use crate::social::judicial::statute_structure::grounding::DEFINES_REL;
 use crate::social::software::markup::xml::uslm::corpus::bridge::usc_runtime_ontology;
 use crate::social::software::markup::xml::uslm::{UsCode, read_uslm_title};
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 /// The typed join key bridging the two identity universes the composed reasoner
 /// spans: English's WordNet [`ConceptId`] and a loaded `.prx`'s open-world
@@ -86,8 +88,9 @@ use crate::social::software::markup::xml::uslm::{UsCode, read_uslm_title};
 /// surface decodes to exactly one of these (never a `String ==` on the name).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GroundedConcept {
-    /// A concept in the embedded English (WordNet) model.
-    English(ConceptId),
+    /// A concept in the embedded substrate [`Lexicon`] (the WordNet-built
+    /// language model the composition stands on — English today).
+    Substrate(ConceptId),
     /// A concept materialized from a loaded `.prx` ontology — the typed
     /// `(ontology, name)` vertex.
     Loaded(ConceptRef),
@@ -126,11 +129,11 @@ struct LoadedNodeRef {
 pub struct ComposedReasoner {
     /// The always-present embedded substrate — BORROWED, not owned. The single
     /// English instance lives once (the wasm-side `english_static()` / native
-    /// `english_loaded()` `OnceLock`, or a test's `English::sample_static()`); the
+    /// `english_loaded()` `OnceLock`, or a test's `english_sample_static()`); the
     /// reasoner and the no-composed chat path reference that ONE instance rather
     /// than each holding an owned ~73 MiB copy. Sound because `English` is `Sync`
     /// and the shared instance is genuinely `'static`.
-    english: &'static English,
+    substrate: &'static Lexicon,
     /// The loaded ontologies, in load order — SHARED (`Rc`), not deep-copied. The
     /// same `RuntimeOntology` instances the owner (`Pr4xis`) holds; building the
     /// reasoner clones the `Rc` handles (a refcount bump), never the ~39 MiB
@@ -166,7 +169,7 @@ pub struct ComposedReasoner {
     /// [`Symbol`]. It interns ONLY the loaded ontologies' surfaces (node names +
     /// `ontolex:Form` writtenReps, ~17.8k at USC-title scale) — NEVER English's
     /// ~131.8k words, whose bytes already live zero-copy in the borrowed
-    /// [`WordIndex`](crate::cognitive::linguistics::english::word_index::WordIndex)
+    /// [`WordIndex`](crate::cognitive::linguistics::substrate::word_index::WordIndex)
     /// buffer. Held so the query path can resolve a lookup word to its overlay
     /// handle (`interner.get`; a miss means "not a loaded surface — fall through
     /// to English").
@@ -175,16 +178,16 @@ pub struct ComposedReasoner {
     /// the surface's [`Symbol`] (see `interner`). An entry exists ONLY for a
     /// surface some loaded node mints (its lowercased name or a Form writtenRep);
     /// a COLLISION entry (a loaded surface that is ALSO an English word,
-    /// byte-exact) is pre-seeded with `english.lookup(surface)` so it carries the
-    /// full union `[english ids…, loaded ids…]` and `lookup` can still return ONE
-    /// borrowed slice. Everything else falls through to `english.lookup()` (the
+    /// byte-exact) is pre-seeded with `substrate.lookup(surface)` so it carries the
+    /// full union `[substrate ids…, loaded ids…]` and `lookup` can still return ONE
+    /// borrowed slice. Everything else falls through to `substrate.lookup()` (the
     /// zero-copy packed read) — English's 131,876-entry id image is NOT copied
     /// here (the former eager union re-owned 9.75–12.4 MiB of id vecs + 5.25 MiB
     /// of surface bytes that the audit-5 wave 2 overlay deleted). The union
     /// semantics are the registered [`ComposedSurfaceUnionFaithful`] axiom.
     surface_index: HashMap<Symbol, Vec<ConceptId>>,
     /// The loaded concepts, indexed by `ConceptId::value() - base`. `base` is
-    /// `english.concept_count()`; this keeps loaded ids disjoint from English.
+    /// `substrate.concept_count()`; this keeps loaded ids disjoint from English.
     loaded_refs: Vec<ConceptRef>,
     /// INDEX-ONLY handles to the archived node backing each loaded concept,
     /// parallel to `loaded_refs`. `concept(id)` synthesizes its
@@ -212,7 +215,7 @@ pub struct ComposedReasoner {
     /// linear scan — the loaded-side `ancestors`/`common_ancestor`/
     /// `ancestor_chain` read each ontology's closure and re-key through this map.
     loaded_ids: BTreeMap<ConceptRef, ConceptId>,
-    /// The id base above which all ids are loaded (== `english.concept_count()`).
+    /// The id base above which all ids are loaded (== `substrate.concept_count()`).
     base: u64,
     /// The widest surface (in whitespace-separated words) in `surface_index` —
     /// the window the chat's multi-token recognizer scans. Cached once at
@@ -283,7 +286,7 @@ pub struct ComposedReasoner {
     /// `original_id`. A cross-universe `reaches` from a LOADED node to an ENGLISH
     /// concept resolves the grounded atom to its synset name here, then continues in
     /// English's archived hypernym closure (see
-    /// [`reaches_into_english`](Self::reaches_into_english)).
+    /// [`reaches_into_substrate`](Self::reaches_into_substrate)).
     ///
     /// GATED on some loaded edge actually grounding into `english_wordnet`
     /// (`ENGLISH_ONTOLOGY` ∈ the grounded-target set) — empty otherwise, so a load
@@ -294,8 +297,8 @@ pub struct ComposedReasoner {
     /// by grounded-target count — single-MiB, never the ~107k-synset table.
     /// English is NEVER a loaded ontology: this index is the ONLY English-side
     /// state a cross-universe query consults, and it points into the borrowed
-    /// `english`'s archived taxonomy (W1), adding zero new materialization.
-    english_atoms: BTreeMap<ContentAddress, String>,
+    /// `substrate`'s archived taxonomy (W1), adding zero new materialization.
+    substrate_atoms: BTreeMap<ContentAddress, String>,
 
     /// The STATUTORY-DEFINITION reverse index, built ONCE at construction — for
     /// every loaded node carrying a [`DEFINES_REL`] edge into `english_wordnet`
@@ -308,18 +311,18 @@ pub struct ComposedReasoner {
     /// the query word's OWN `form_atom` address and looks it up here — no
     /// reverse hash decoding needed, since both sides derive the SAME address
     /// from the SAME pure function of the term string. Built in the SAME edge
-    /// scan that populates `target_names`/`english_targeted` (no second pass).
+    /// scan that populates `target_names`/`substrate_targeted` (no second pass).
     /// Empty unless some loaded ontology carries a `defines` edge — a load with
     /// no USC-style provision corpus pays nothing.
     defines_by_atom: BTreeMap<ContentAddress, Vec<(u32, u32)>>,
 }
 
 impl ComposedReasoner {
-    /// Compose the embedded `english` model with the `loaded` ontologies,
+    /// Compose the embedded `substrate` model with the `loaded` ontologies,
     /// indexing every loaded node's OntoLex-Lemon surfaces (read off its own
     /// archive) into the overlay and pre-folding the per-concept handles.
-    pub fn new(english: &'static English, loaded: Vec<Rc<RuntimeOntology>>) -> Self {
-        let base = english.concept_count().value as u64;
+    pub fn new(substrate: &'static Lexicon, loaded: Vec<Rc<RuntimeOntology>>) -> Self {
+        let base = substrate.concept_count().value as u64;
 
         let mut loaded_refs: Vec<ConceptRef> = Vec::new();
         let mut loaded_ids: BTreeMap<ConceptRef, ConceptId> = BTreeMap::new();
@@ -331,9 +334,9 @@ impl ComposedReasoner {
         let mut interner = Interner::new();
         let mut surface_index: HashMap<Symbol, Vec<ConceptId>> = HashMap::new();
         // Append `id` under the loaded surface's handle. A FIRST sighting of a
-        // surface pre-seeds the entry with `english.lookup(surface)` — the
+        // surface pre-seeds the entry with `substrate.lookup(surface)` — the
         // COLLISION contract: a surface present in BOTH universes carries the
-        // union `[english ids…, loaded ids…]` in that pinned order (English's
+        // union `[substrate ids…, loaded ids…]` in that pinned order (English's
         // packed run order first, then loaded ids in mint order), so `lookup`
         // returns one borrowed slice with the exact image the former eager
         // union index held. A non-colliding loaded surface pre-seeds empty
@@ -345,7 +348,7 @@ impl ComposedReasoner {
             let symbol = interner.intern(surface);
             surface_index
                 .entry(symbol)
-                .or_insert_with(|| english.lookup(surface).to_vec())
+                .or_insert_with(|| substrate.lookup(surface).to_vec())
                 .push(id);
         };
 
@@ -438,7 +441,7 @@ impl ComposedReasoner {
                         let normal =
                             crate::cognitive::linguistics::lambek::tokenize::tokenizer_normal_form(
                                 &form_surface,
-                                english,
+                                substrate,
                             );
                         if normal != form_surface {
                             overlay_push(&mut interner, &mut surface_index, &normal, id);
@@ -472,7 +475,7 @@ impl ComposedReasoner {
                                 overlay_push(&mut interner, &mut surface_index, &variant, id);
                                 let variant_normal =
                                     crate::cognitive::linguistics::lambek::tokenize::tokenizer_normal_form(
-                                        &variant, english,
+                                        &variant, substrate,
                                     );
                                 if variant_normal != variant {
                                     overlay_push(
@@ -605,7 +608,7 @@ impl ComposedReasoner {
         // into-English InstanceFunctor's typing edges) — collected in the SAME edge
         // scan, so the into-English index is bounded by these, never the synset
         // table. Empty unless a loaded `.prx` carries an into-English functor.
-        let mut english_targeted: BTreeSet<ContentAddress> = BTreeSet::new();
+        let mut substrate_targeted: BTreeSet<ContentAddress> = BTreeSet::new();
         // The statutory-definition reverse index — see `defines_by_atom`'s own
         // field doc. Populated in the SAME scan: a `defines` edge is just a
         // `DEFINES_REL`-kinded Grounded edge, already visited above.
@@ -616,7 +619,7 @@ impl ComposedReasoner {
                     if let Some((ont, atom)) = archived_grounded(&edge.1) {
                         target_names.insert(ont.to_string());
                         if ont == ENGLISH_ONTOLOGY {
-                            english_targeted.insert(atom);
+                            substrate_targeted.insert(atom);
                             if edge.0.as_str() == DEFINES_REL {
                                 defines_by_atom
                                     .entry(atom)
@@ -664,15 +667,15 @@ impl ComposedReasoner {
         // index holds one entry per grounded target (single-MiB), never the
         // ~107k-synset table. English is never a loaded ontology, so this is
         // the only English-side state a cross-universe query reads.
-        let english_atoms: BTreeMap<ContentAddress, String> = if english_targeted.is_empty() {
+        let substrate_atoms: BTreeMap<ContentAddress, String> = if substrate_targeted.is_empty() {
             BTreeMap::new()
         } else {
-            english
+            substrate
                 .concepts()
                 .filter_map(|concept| {
-                    let node = synset_definition(english, &concept);
+                    let node = synset_definition(substrate, &concept);
                     let addr = node.address().ok()?;
-                    english_targeted
+                    substrate_targeted
                         .contains(&addr)
                         .then_some((addr, node.name))
                 })
@@ -692,7 +695,7 @@ impl ComposedReasoner {
         let max_surface_words = surface_index
             .keys()
             .map(|&symbol| interner.resolve(symbol))
-            .chain(english.word_index.words())
+            .chain(substrate.word_index.words())
             .chain(relation_surface_index.keys().map(String::as_str))
             .chain(verbal_relation_surface_index.keys().map(String::as_str))
             .chain(comparison_relation_surface_index.keys().map(String::as_str))
@@ -702,7 +705,7 @@ impl ComposedReasoner {
             .max(1);
 
         Self {
-            english,
+            substrate,
             loaded,
             interner,
             surface_index,
@@ -722,15 +725,15 @@ impl ComposedReasoner {
             // `c == a` short-circuit consults the loaded data, not a hardcoded list.
             reflexive_kinds: crate::formal::relations::ontology::reflexive_relation_kinds(),
             grounding_atoms,
-            english_atoms,
+            substrate_atoms,
             defines_by_atom,
         }
     }
 
     /// The embedded English substrate (the pipeline's linguistic ground) — the
     /// single shared instance the reasoner borrows.
-    pub fn english(&self) -> &'static English {
-        self.english
+    pub fn substrate(&self) -> &'static Lexicon {
+        self.substrate
     }
 
     /// The loaded ontologies, in load order (the shared `Rc` handles).
@@ -743,8 +746,8 @@ impl ComposedReasoner {
     /// never the ~107k synset table). Exposed so the resident-memory gate can report
     /// that the into-English path's resident index is single-MiB, not a projection
     /// of the whole WordNet taxonomy.
-    pub fn english_atom_count(&self) -> Quantity {
-        Quantity::from_unit(self.english_atoms.len() as f64, &unit::UNITLESS)
+    pub fn substrate_atom_count(&self) -> Quantity {
+        Quantity::from_unit(self.substrate_atoms.len() as f64, &unit::UNITLESS)
     }
 
     /// Decode a `ConceptId` back into the typed [`GroundedConcept`] join key —
@@ -754,7 +757,7 @@ impl ComposedReasoner {
     pub fn decode(&self, id: ConceptId) -> Option<GroundedConcept> {
         let v = id.value();
         if v < self.base {
-            Some(GroundedConcept::English(id))
+            Some(GroundedConcept::Substrate(id))
         } else {
             self.loaded_refs
                 .get((v - self.base) as usize)
@@ -831,7 +834,7 @@ impl ComposedReasoner {
     /// `a` is an English (WordNet) [`ConceptId`]. The loaded node inherits English's
     /// taxonomy through that one declared edge: it reads `c`'s `Grounded` edges of
     /// the queried `kind` into `english_wordnet`, resolves each atom to its synset
-    /// `original_id` via the precomputed [`english_atoms`](Self::english_atoms)
+    /// `original_id` via the precomputed [`substrate_atoms`](Self::substrate_atoms)
     /// index, maps that to English's `ConceptId`, and answers in English's own
     /// archived hypernym closure — `s == a || english.is_a(s, a)` (the W1 archived
     /// taxonomy, zero new materialization).
@@ -845,7 +848,7 @@ impl ComposedReasoner {
     /// guess. The `&g.kind != kind` comparison is the VERBATIM `subsumption_kind()`
     /// comparison [`cross_reaches`](Self::cross_reaches) uses, not a re-derived
     /// kind string.
-    fn reaches_into_english(&self, c: &ConceptRef, a: ConceptId, kind: &ConceptRef) -> bool {
+    fn reaches_into_substrate(&self, c: &ConceptRef, a: ConceptId, kind: &ConceptRef) -> bool {
         let Some(onto) = self.ontology_of(c) else {
             return false;
         };
@@ -858,16 +861,16 @@ impl ComposedReasoner {
             }
             // Resolve the foreign synset atom to its original_id, then to English's
             // ConceptId, fail-closed to no path when either lookup misses.
-            let Some(original_id) = self.english_atoms.get(&g.atom) else {
+            let Some(original_id) = self.substrate_atoms.get(&g.atom) else {
                 continue;
             };
-            let Some(synset) = self.english.concept_by_synset(original_id) else {
+            let Some(synset) = self.substrate.concept_by_synset(original_id) else {
                 continue;
             };
             let s = synset.id();
             // The typing lands directly on `a`, or `a` is a hypernym `s` reaches in
             // English's archived taxonomy.
-            if s == a || self.english.is_a(s, a) {
+            if s == a || self.substrate.is_a(s, a) {
                 return true;
             }
         }
@@ -888,7 +891,7 @@ impl ComposedReasoner {
 /// explicit witness set covering all four word classes — English-only,
 /// loaded-only (incl. a multi-word `ontolex:Form` surface), BOTH (a collision
 /// surface, where the order contract has teeth), and neither — against
-/// [`English::sample_static`] composed with a witness `.prx` archive. The
+/// [`english_sample_static`] composed with a witness `.prx` archive. The
 /// full-corpus oracle (every real WordNet word, identical pre/post) runs as the
 /// `composed_surface_overlay` corpus test; the generated-word property test
 /// lives in this module's tests.
@@ -941,7 +944,7 @@ impl ComposedSurfaceUnionFaithful {
         };
         let onto = materialize(archive, OntologyName::new_static("overlay_witness"))
             .expect("the overlay witness archive materializes");
-        ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)])
+        ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)])
     }
 }
 
@@ -951,7 +954,7 @@ impl pr4xis::ontology::Axiom for ComposedSurfaceUnionFaithful {
         use pr4xis::logic::proof::{SimpleCounterexample, SimpleProof};
 
         let composed = Self::witness();
-        let english = composed.english();
+        let english = composed.substrate();
         let base = english.concept_count().value as u64;
         // Mint order: non-Form nodes in archive order — Dog, rex, Hound.
         let dog = ConceptId::new(base);
@@ -1207,7 +1210,7 @@ impl LexicalReasoner for ComposedReasoner {
         {
             return ids;
         }
-        self.english.lookup(word)
+        self.substrate.lookup(word)
     }
 
     /// Delegates to the wrapped English substrate — the fold-on-miss
@@ -1217,7 +1220,7 @@ impl LexicalReasoner for ComposedReasoner {
     /// corpus currently needs it — English's population already recovers
     /// every known Slice D failure).
     fn lookup_case_folded(&self, word: &str) -> Vec<ConceptId> {
-        self.english.lookup_case_folded(word)
+        self.substrate.lookup_case_folded(word)
     }
 
     /// Delegates to the wrapped English substrate — a loaded (non-English)
@@ -1228,7 +1231,7 @@ impl LexicalReasoner for ComposedReasoner {
     /// would silently fall back to the trait default (`false`, no
     /// stripping) on the path that actually matters.
     fn is_function_word(&self, word: &str) -> bool {
-        self.english.is_function_word(word)
+        self.substrate.is_function_word(word)
     }
 
     /// Same delegation rationale as [`is_function_word`](Self::is_function_word)
@@ -1237,7 +1240,7 @@ impl LexicalReasoner for ComposedReasoner {
     /// path relies on (`extract_entity_name`) must reach the wrapped
     /// English substrate too, not silently fall back to the trait default.
     fn is_pronoun(&self, word: &str) -> bool {
-        self.english.is_pronoun(word)
+        self.substrate.is_pronoun(word)
     }
 
     /// Same delegation rationale as [`is_pronoun`](Self::is_pronoun) above —
@@ -1246,7 +1249,7 @@ impl LexicalReasoner for ComposedReasoner {
     /// corpus-scale chat path relies on must reach the wrapped English
     /// substrate too, not silently fall back to the trait default.
     fn is_nonpersonal_interrogative(&self, word: &str) -> bool {
-        self.english.is_nonpersonal_interrogative(word)
+        self.substrate.is_nonpersonal_interrogative(word)
     }
 
     fn max_surface_words(&self) -> usize {
@@ -1255,7 +1258,7 @@ impl LexicalReasoner for ComposedReasoner {
 
     fn concept(&self, id: ConceptId) -> Option<ConceptView<'_>> {
         match self.decode(id)? {
-            GroundedConcept::English(cid) => self.english.concept(cid),
+            GroundedConcept::Substrate(cid) => self.substrate.concept(cid),
             GroundedConcept::Loaded(_) => {
                 // Synthesized ON DEMAND against the owning ontology's archive
                 // buffer (borrowed via the `loaded` `Rc`, alive for the
@@ -1295,7 +1298,7 @@ impl LexicalReasoner for ComposedReasoner {
     fn concept_by_synset(&self, synset_id: &str) -> Option<ConceptView<'_>> {
         // Synset ids are an English-only addressing scheme; loaded concepts are
         // addressed by ConceptRef, not synset id. Delegate to English.
-        self.english.concept_by_synset(synset_id)
+        self.substrate.concept_by_synset(synset_id)
     }
 
     /// `word`'s own [`form_atom`] address is the SAME deterministic content
@@ -1327,7 +1330,7 @@ impl LexicalReasoner for ComposedReasoner {
 
     fn parents(&self, id: ConceptId) -> &[ConceptId] {
         match self.decode(id) {
-            Some(GroundedConcept::English(cid)) => self.english.parents(cid),
+            Some(GroundedConcept::Substrate(cid)) => self.substrate.parents(cid),
             Some(GroundedConcept::Loaded(_)) => self
                 .loaded_parents
                 .get(&id)
@@ -1339,7 +1342,7 @@ impl LexicalReasoner for ComposedReasoner {
 
     fn children(&self, id: ConceptId) -> &[ConceptId] {
         match self.decode(id) {
-            Some(GroundedConcept::English(cid)) => self.english.children(cid),
+            Some(GroundedConcept::Substrate(cid)) => self.substrate.children(cid),
             Some(GroundedConcept::Loaded(_)) => self
                 .loaded_children
                 .get(&id)
@@ -1352,8 +1355,8 @@ impl LexicalReasoner for ComposedReasoner {
     fn is_a(&self, child: ConceptId, ancestor: ConceptId) -> bool {
         match (self.decode(child), self.decode(ancestor)) {
             // Both English: the embedded taxonomy answers.
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a))) => {
-                self.english.is_a(c, a)
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a))) => {
+                self.substrate.is_a(c, a)
             }
             // Both loaded: the answer is membership in the MATERIALIZED
             // Subsumption closure of the owning ontology — never a BFS here.
@@ -1378,8 +1381,8 @@ impl LexicalReasoner for ComposedReasoner {
             // inherits English's is-a chain — `is <node> an animal` answers through
             // WordNet's synset taxonomy. Directional: an English child never reaches
             // a loaded ancestor (no such edge exists), so that pairing stays false.
-            (Some(GroundedConcept::Loaded(c)), Some(GroundedConcept::English(a))) => {
-                self.reaches_into_english(&c, a, &subsumption_kind())
+            (Some(GroundedConcept::Loaded(c)), Some(GroundedConcept::Substrate(a))) => {
+                self.reaches_into_substrate(&c, a, &subsumption_kind())
             }
             // English child / loaded ancestor, or any other mix: no cross-universe
             // subsumption edge exists in this composition (honest false, not a guess).
@@ -1423,67 +1426,67 @@ impl LexicalReasoner for ComposedReasoner {
             // bridged edge, non-transitive) and Parthood (multi-hop over the
             // mereology edges, transitive) each read their own English store.
             // Any other kind carries no English closure (honest false).
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == subsumption_kind() =>
             {
-                self.english.is_a(c, a)
+                self.substrate.is_a(c, a)
             }
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == opposition_relation_kind() =>
             {
-                self.english.opposes(c, a)
+                self.substrate.opposes(c, a)
             }
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == parthood_relation_kind() =>
             {
-                self.english.parts_reach(c, a)
+                self.substrate.parts_reach(c, a)
             }
             // Derivation (Fellbaum-Osherson-Clark 2009) and Pertainym
             // (Fellbaum 1998 §5.2): both sense-keyed, non-transitive,
             // bridged by `English` the same way Opposition is.
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == derivation_relation_kind() =>
             {
-                self.english.derivation_relates(c, a)
+                self.substrate.derivation_relates(c, a)
             }
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == pertainym_relation_kind() =>
             {
-                self.english.pertains_to(c, a)
+                self.substrate.pertains_to(c, a)
             }
             // HasDomainTopic/DomainTopic (Bentivogli & Pianta 2004) and
             // Exemplifies/IsExemplifiedBy (synset-level instance-of, the
             // FRBR/IFLA "Homer exemplifies poet" edge): all four already
             // concept-keyed direct-edge lists on `English`, so `reaches` is
             // simple membership — no sense bridge, no transitive closure.
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == has_domain_topic_relation_kind() =>
             {
-                self.english.has_domain_topic(c).contains(&a)
+                self.substrate.has_domain_topic(c).contains(&a)
             }
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == domain_topic_relation_kind() =>
             {
-                self.english.domain_topic(c).contains(&a)
+                self.substrate.domain_topic(c).contains(&a)
             }
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == exemplifies_relation_kind() =>
             {
-                self.english.exemplifies(c).contains(&a)
+                self.substrate.exemplifies(c).contains(&a)
             }
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == is_exemplified_by_relation_kind() =>
             {
-                self.english.is_exemplified_by(c).contains(&a)
+                self.substrate.is_exemplified_by(c).contains(&a)
             }
             // Loaded child grounded INTO English along Subsumption (the into-English
             // functor's `denotes ↦ Subsumption` morphism): the loaded node inherits
             // English's is-a chain. Only Subsumption — the declared into-English
             // typing asserts no other kind, so a Parthood query into English is false.
-            (Some(GroundedConcept::Loaded(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Loaded(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == subsumption_kind() =>
             {
-                self.reaches_into_english(&c, a, kind)
+                self.reaches_into_substrate(&c, a, kind)
             }
             // Mixed universes otherwise, or a non-Subsumption English query: no such
             // edge exists in this composition (honest false, not a guess).
@@ -1560,7 +1563,7 @@ impl LexicalReasoner for ComposedReasoner {
     fn ancestors(&self, id: ConceptId) -> Vec<ConceptId> {
         match self.decode(id) {
             // English: delegate to English's materialized hypernym closure.
-            Some(GroundedConcept::English(cid)) => self.english.ancestors(cid),
+            Some(GroundedConcept::Substrate(cid)) => self.substrate.ancestors(cid),
             // Loaded: the reflexive Subsumption image over the owning ontology's
             // MATERIALIZED closure, re-keyed back to the `ConceptId` surface. A
             // lookup over the materialized set, never a BFS.
@@ -1592,8 +1595,8 @@ impl LexicalReasoner for ComposedReasoner {
     fn common_ancestor(&self, a: ConceptId, b: ConceptId) -> Option<ConceptId> {
         match (self.decode(a), self.decode(b)) {
             // Both English: English's closure lattice-meet.
-            (Some(GroundedConcept::English(ea)), Some(GroundedConcept::English(eb))) => {
-                self.english.common_ancestor(ea, eb)
+            (Some(GroundedConcept::Substrate(ea)), Some(GroundedConcept::Substrate(eb))) => {
+                self.substrate.common_ancestor(ea, eb)
             }
             // Both loaded in the same ontology: the lattice-meet over that
             // ontology's MATERIALIZED Subsumption closure, re-keyed to a
@@ -1613,8 +1616,8 @@ impl LexicalReasoner for ComposedReasoner {
 
     fn ancestor_chain(&self, child: ConceptId, ancestor: ConceptId) -> Option<Vec<ConceptId>> {
         match (self.decode(child), self.decode(ancestor)) {
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a))) => {
-                self.english.ancestor_chain(c, a)
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a))) => {
+                self.substrate.ancestor_chain(c, a)
             }
             (Some(GroundedConcept::Loaded(c)), Some(GroundedConcept::Loaded(a))) => {
                 let onto = self.ontology_of(&c)?;
@@ -1653,17 +1656,17 @@ impl LexicalReasoner for ComposedReasoner {
                 )
             }
             // Both English: only an is-a chain (one un-keyed hypernym closure).
-            (Some(GroundedConcept::English(c)), Some(GroundedConcept::English(a)))
+            (Some(GroundedConcept::Substrate(c)), Some(GroundedConcept::Substrate(a)))
                 if *kind == subsumption_kind() =>
             {
-                self.english.ancestor_chain(c, a)
+                self.substrate.ancestor_chain(c, a)
             }
             _ => None,
         }
     }
 
     fn concept_count(&self) -> Quantity {
-        self.english
+        self.substrate
             .concept_count()
             .add(&Quantity::from_unit(
                 self.loaded_nodes.len() as f64,
@@ -1676,7 +1679,7 @@ impl LexicalReasoner for ComposedReasoner {
         predicate: &str,
         object: &str,
     ) -> Option<crate::social::judicial::conditional_rule::ConditionalRule> {
-        self.english
+        self.substrate
             .conditional_rule_for_predicate(predicate, object)
     }
 }
@@ -1721,7 +1724,7 @@ mod tests {
         };
         let onto = materialize(archive, OntologyName::new_static("usc_test"))
             .expect("the Form-bearing archive materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         // The Form's writtenRep "section 1" resolves to the section concept, and
         // reading it back yields the section's gloss.
@@ -1791,7 +1794,7 @@ mod tests {
         };
         let name = OntologyName::new_static("usc_t15_urn_case_test");
         let onto = materialize(archive, name.clone()).expect("the provision archive materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         let ids = composed.lookup(&URN.to_lowercase());
         assert!(
@@ -1886,9 +1889,9 @@ mod tests {
             } else {
                 alloc::vec![Rc::new(men), Rc::new(tax)]
             };
-            crate::formal::meta::grounding::ground_loaded_set(&mut set, English::sample_static())
+            crate::formal::meta::grounding::ground_loaded_set(&mut set, english_sample_static())
                 .expect("the single-level menagerie grounds");
-            let composed = ComposedReasoner::new(English::sample_static(), set);
+            let composed = ComposedReasoner::new(english_sample_static(), set);
             let subsumption = subsumption_kind();
 
             // Select the LOADED concept for each surface — English also knows
@@ -1980,9 +1983,9 @@ mod tests {
             .expect("menagerie materializes");
         let mut set = alloc::vec![Rc::new(men)];
         // The MINT-side seeds English as the transient grounding target peer.
-        crate::formal::meta::grounding::ground_loaded_set(&mut set, English::sample_static())
+        crate::formal::meta::grounding::ground_loaded_set(&mut set, english_sample_static())
             .expect("the single-level menagerie grounds");
-        let composed = ComposedReasoner::new(English::sample_static(), set);
+        let composed = ComposedReasoner::new(english_sample_static(), set);
         let subsumption = subsumption_kind();
 
         // GATE (i): English is NEVER a loaded ontology.
@@ -2008,7 +2011,7 @@ mod tests {
                 .lookup(surface)
                 .iter()
                 .copied()
-                .find(|&id| matches!(composed.decode(id), Some(GroundedConcept::English(_))))
+                .find(|&id| matches!(composed.decode(id), Some(GroundedConcept::Substrate(_))))
                 .unwrap_or_else(|| panic!("no english concept resolves for {surface:?}"))
         };
 
@@ -2085,7 +2088,7 @@ mod tests {
         };
         let onto = materialize(archive, OntologyName::new_static("part_test"))
             .expect("the Parthood archive materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
         let sub = composed.lookup("subsection")[0];
         let sec = composed.lookup("section")[0];
 
@@ -2121,13 +2124,13 @@ mod tests {
     }
 
     /// A small English-only fixture with antonym and multi-hop mereology
-    /// edges — [`English::sample_static`] carries neither (many other tests
+    /// edges — [`english_sample_static`] carries neither (many other tests
     /// hardcode its concept/word counts, so this is a dedicated fixture
     /// rather than an extension of the shared one), behind its own
     /// process-wide `OnceLock` mirroring `sample_static`'s own pattern.
-    fn opposition_mereology_fixture() -> &'static English {
+    fn opposition_mereology_fixture() -> &'static Lexicon {
         use std::sync::OnceLock;
-        static INSTANCE: OnceLock<English> = OnceLock::new();
+        static INSTANCE: OnceLock<Lexicon> = OnceLock::new();
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -2176,7 +2179,7 @@ mod tests {
         INSTANCE.get_or_init(|| {
             let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(LMF)
                 .expect("opposition_mereology_fixture LMF must parse");
-            English::from_wordnet(&wn)
+            english_from_wordnet(&wn)
         })
     }
 
@@ -2237,9 +2240,9 @@ mod tests {
     /// pertainym_domain` test uses for "compensate"/"compensation"/"legal"/
     /// "law", plus a homer/poet Exemplifies pair (edge direction empirically
     /// confirmed via a scratch probe: `exemplifies(homer) == [poet]`).
-    fn lexical_semantic_relations_fixture() -> &'static English {
+    fn lexical_semantic_relations_fixture() -> &'static Lexicon {
         use std::sync::OnceLock;
-        static INSTANCE: OnceLock<English> = OnceLock::new();
+        static INSTANCE: OnceLock<Lexicon> = OnceLock::new();
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -2296,7 +2299,7 @@ mod tests {
         INSTANCE.get_or_init(|| {
             let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(LMF)
                 .expect("lexical_semantic_relations_fixture LMF must parse");
-            English::from_wordnet(&wn)
+            english_from_wordnet(&wn)
         })
     }
 
@@ -2422,7 +2425,7 @@ mod tests {
         };
         let onto = materialize(archive, OntologyName::new_static("diamond"))
             .expect("the diamond archive materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         // Select the LOADED concept per surface (English also knows these words).
         let loaded_id = |surface: &str| {
@@ -2493,7 +2496,7 @@ mod tests {
     fn witness_overlay_oracle(
         composed: &ComposedReasoner,
     ) -> BTreeMap<String, alloc::vec::Vec<ConceptId>> {
-        let base = composed.english().concept_count().value as u64;
+        let base = composed.substrate().concept_count().value as u64;
         let mut oracle: BTreeMap<String, alloc::vec::Vec<ConceptId>> = BTreeMap::new();
         let mut next = base;
         for onto in composed.loaded() {
@@ -2529,7 +2532,7 @@ mod tests {
         oracle: &BTreeMap<String, alloc::vec::Vec<ConceptId>>,
         word: &str,
     ) -> alloc::vec::Vec<ConceptId> {
-        let mut v = composed.english().lookup(word).to_vec();
+        let mut v = composed.substrate().lookup(word).to_vec();
         if let Some(loaded) = oracle.get(word) {
             v.extend_from_slice(loaded);
         }
@@ -2589,7 +2592,7 @@ mod tests {
     fn every_known_word_resolves_to_the_ordered_union() {
         use crate::cognitive::linguistics::language::Language;
         let composed = ComposedSurfaceUnionFaithful::witness();
-        let english = composed.english();
+        let english = composed.substrate();
         let oracle = witness_overlay_oracle(&composed);
         let words: BTreeSet<String> = english
             .known_words()
@@ -2629,7 +2632,7 @@ mod tests {
 
         for term in ["assistant secretary", "qualified medicare beneficiary"] {
             // BEFORE: neither English nor an empty loaded composition resolves it.
-            let before = ComposedReasoner::new(English::sample_static(), alloc::vec![]);
+            let before = ComposedReasoner::new(english_sample_static(), alloc::vec![]);
             assert!(
                 before.lookup(term).is_empty(),
                 "{term:?} must be out-of-lexicon before minting"
@@ -2653,7 +2656,7 @@ mod tests {
 
             // AFTER: composing the SAME minted archive into `loaded` makes the
             // general lexical index — `ComposedReasoner::lookup` — resolve it.
-            let after = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+            let after = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
             let ids = after.lookup(term);
             assert!(!ids.is_empty(), "{term:?} must resolve after minting");
 

@@ -371,7 +371,7 @@ use crate::social::software::markup::xml::succinct::gzip;
 /// [`prx::load_compact_english_prx_gz_gated`](super::prx::load_compact_english_prx_gz_gated)
 /// — gunzip → verify the succinct bytes hash to the `praxis.lock`
 /// `[compact_archive_signatures]` pin → succinct-decode →
-/// `English::from_wordnet`. The former ungated `load_prx_gz` (decode with NO
+/// `english_from_wordnet`. The former ungated `load_prx_gz` (decode with NO
 /// pin verification) was deleted: every consumer — the native
 /// `english_load_owned()` fast path AND the wasm embedded-English load — now
 /// takes the ONE pinned gate.

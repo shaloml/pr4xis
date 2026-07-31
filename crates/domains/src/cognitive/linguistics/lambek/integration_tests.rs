@@ -8,7 +8,7 @@ use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec}
 
 #[cfg(test)]
 mod tests {
-    use crate::cognitive::linguistics::english::{English, english_loaded};
+    use crate::cognitive::linguistics::english::{Lexicon, english_loaded};
     use crate::cognitive::linguistics::lambek::reduce::chart_reduce;
     use crate::cognitive::linguistics::lambek::tokenize;
 
@@ -16,11 +16,11 @@ mod tests {
     /// fast path: the content-addressed compact `.prx` archive when present
     /// (~ms), else the WN-LMF XML parse. Under nextest's process-per-test model
     /// each test re-enters this, so the compact archive is what keeps it cheap.
-    fn english() -> &'static English {
+    fn english() -> &'static Lexicon {
         english_loaded()
     }
 
-    fn tokens_debug(en: &English, input: &str) -> String {
+    fn tokens_debug(en: &Lexicon, input: &str) -> String {
         let tokens = tokenize::tokenize(input, en);
         tokens
             .iter()
@@ -29,7 +29,7 @@ mod tests {
             .join("  ")
     }
 
-    fn parses(en: &English, input: &str) -> bool {
+    fn parses(en: &Lexicon, input: &str) -> bool {
         // Use chart parser with ALL types per word (Goodman 1999, Moroz 2009).
         // The grammar tries all type combinations simultaneously.
         let (tokens, alternatives) = tokenize::tokenize_with_alternatives(input, en);
@@ -52,7 +52,7 @@ mod tests {
         chart_reduce(&words, &type_sets).success
     }
 
-    fn parses_as_question(en: &English, input: &str) -> bool {
+    fn parses_as_question(en: &Lexicon, input: &str) -> bool {
         // Chart parser with ALL types per word.
         let (tokens, alternatives) = tokenize::tokenize_with_alternatives(input, en);
         let words: Vec<String> = tokens.iter().map(|t| t.word.clone()).collect();

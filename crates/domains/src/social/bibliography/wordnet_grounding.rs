@@ -18,7 +18,7 @@
 //! (`feedback_fix_via_research`):
 //!
 //! 1. **`has_domain_topic`/`domain_topic` direction.** The accessor docs on
-//!    [`English`](crate::cognitive::linguistics::english::English) previously
+//!    [`Lexicon`](crate::cognitive::linguistics::english::Lexicon) previously
 //!    read "term → domain" for `has_domain_topic`, matching this module's
 //!    ORIGINAL hand fixture (`epic --has_domain_topic--> literature`). Direct
 //!    inspection of the loaded `english-wordnet-2025.xml` shows the opposite:
@@ -152,7 +152,7 @@ pub struct GenreDomainTopicRoundTripsOnFixtureWordNet;
 
 impl Axiom for GenreDomainTopicRoundTripsOnFixtureWordNet {
     fn verify(&self) -> pr4xis::logic::proof::Verdict {
-        use crate::cognitive::linguistics::english::English;
+        use crate::cognitive::linguistics::english::english_from_wordnet;
         use pr4xis::logic::proof::{SimpleCounterexample, SimpleProof};
 
         // Fixture 1: "literature" (domain) has_domain_topic "epic" (member);
@@ -177,7 +177,7 @@ impl Axiom for GenreDomainTopicRoundTripsOnFixtureWordNet {
         let Ok(wn) = crate::social::software::markup::xml::lmf::reader::read_wordnet(xml) else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let Some(&epic_id) = english.lookup("epic").first() else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
@@ -209,7 +209,7 @@ impl Axiom for GenreDomainTopicRoundTripsOnFixtureWordNet {
         let Ok(wn2) = crate::social::software::markup::xml::lmf::reader::read_wordnet(xml2) else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english2 = English::from_wordnet(&wn2);
+        let english2 = english_from_wordnet(&wn2);
         let Some(&patent_id) = english2.lookup("patent").first() else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
@@ -243,7 +243,7 @@ pr4xis::register_axiom!(
 /// (WordNet's hypernym/hyponym DAG has no cycles in practice, but a
 /// visited-set keeps this honestly bounded regardless).
 fn taxonomy_descendants(
-    english: &crate::cognitive::linguistics::english::English,
+    english: &crate::cognitive::linguistics::english::Lexicon,
     roots: &[crate::cognitive::linguistics::english::ConceptId],
 ) -> Vec<crate::cognitive::linguistics::english::ConceptId> {
     use hashbrown::HashSet;
@@ -314,7 +314,7 @@ pr4xis::register_axiom!(
 /// `(domain_topic_edges_checked, domain_topic_all_agree,
 ///   exemplifies_edges_checked, exemplifies_all_agree)`.
 fn sweep_loaded_genre_grounding(
-    english: &crate::cognitive::linguistics::english::English,
+    english: &crate::cognitive::linguistics::english::Lexicon,
 ) -> (usize, bool, usize, bool) {
     let literature_senses = english.lookup("literature");
     let mut domain_topic_checked = 0usize;

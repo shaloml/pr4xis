@@ -63,7 +63,7 @@ use pr4xis_runtime::ontology::{materialize, subsumption_kind};
 use super::grounding::{ground_declared, ground_loaded_set};
 use crate::applied::data_provisioning::registry::data_sources;
 use crate::cognitive::linguistics::composed::ComposedReasoner;
-use crate::cognitive::linguistics::english::{English, LexicalReasoner};
+use crate::cognitive::linguistics::english::{LexicalReasoner, english_sample_static};
 use crate::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
 use crate::social::judicial::legal_sources::ontology::LegalSourcesCategory;
 use crate::social::software::markup::xml::uslm::corpus::bridge::usc_runtime_ontology;
@@ -455,11 +455,11 @@ fn loaded_usc_section_reaches_law_by_composition(usc: &UsCode) -> bool {
             alloc::vec![Rc::new(usc_onto), Rc::new(legal)]
         };
         // The general grounding step — mints the USC→LegalSources type edges.
-        if ground_loaded_set(&mut set, English::sample_static()).is_err() {
+        if ground_loaded_set(&mut set, english_sample_static()).is_err() {
             return false;
         }
 
-        let composed = ComposedReasoner::new(English::sample_static(), set);
+        let composed = ComposedReasoner::new(english_sample_static(), set);
         let subsumption = subsumption_kind();
 
         // The conceptual layer still answers: statute ⊑ … ⊑ law in LegalSources.

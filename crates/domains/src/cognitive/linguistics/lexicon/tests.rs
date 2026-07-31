@@ -8,12 +8,13 @@ use pr4xis::ontology::Quality;
 
 use super::ontology::*;
 use super::pos::*;
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::Lexicon;
 use crate::social::software::markup::xml::lmf;
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
-fn sample_lang() -> English {
+fn sample_lang() -> Lexicon {
     let wn = lmf::reader::read_wordnet(SAMPLE_LMF).unwrap();
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>

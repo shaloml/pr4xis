@@ -15,7 +15,7 @@
 //! `2`). Resolving that to this codebase's `ConceptId` (concepts are keyed by
 //! SYNSET, not individual sense) takes two steps: sense key -> OEWN `Sense`
 //! id (mechanical, [`oewn_sense_id_for_sense_key`]) -> synset id -> `ConceptId`
-//! (needs the loaded WordNet data, since `English::from_wordnet` intentionally
+//! (needs the loaded WordNet data, since `english_from_wordnet` intentionally
 //! discards the raw `Sense.id` string after construction — see that
 //! function's own disposal comment).
 //!

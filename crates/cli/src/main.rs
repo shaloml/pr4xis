@@ -11,7 +11,7 @@ use pr4xis_domains::applied::data_provisioning::usc_title_lexicon::{
     loaded_titles, usc_title_lexicon,
 };
 use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
-use pr4xis_domains::cognitive::linguistics::english::{English, english_load_owned};
+use pr4xis_domains::cognitive::linguistics::english::{Lexicon, english_from_wordnet, english_load_owned};
 use pr4xis_domains::cognitive::linguistics::language::Language;
 use pr4xis_domains::cognitive::linguistics::pragmatics::speech_act::SpeechAct;
 use pr4xis_domains::formal::information::dialogue::engine::{self, DialogueAction};
@@ -1284,9 +1284,9 @@ fn run_chat(load_specs: &[String]) {
     // The chat's English, through the single loader (`english_load_owned`,
     // content-addressed compact `.prx`, ms-cheap; XML fallback inside), honoring
     // the `WORDNET_XML` dev override. Materialized ONCE behind a process `OnceLock`
-    // and shared as a `&'static English`: the `ComposedReasoner` now BORROWS its
+    // and shared as a `&'static Lexicon`: the `ComposedReasoner` now BORROWS its
     // English (single-substrate-instance ownership), so this is the one instance.
-    fn load_chat_english() -> English {
+    fn load_chat_english() -> Lexicon {
         match std::env::var("WORDNET_XML") {
             Ok(path) => load_language(&path).unwrap_or_else(|e| {
                 eprintln!("{e}");
@@ -1295,8 +1295,8 @@ fn run_chat(load_specs: &[String]) {
             Err(_) => english_load_owned(),
         }
     }
-    fn chat_english_static() -> &'static English {
-        static INSTANCE: std::sync::OnceLock<English> = std::sync::OnceLock::new();
+    fn chat_english_static() -> &'static Lexicon {
+        static INSTANCE: std::sync::OnceLock<Lexicon> = std::sync::OnceLock::new();
         INSTANCE.get_or_init(load_chat_english)
     }
 
@@ -1405,7 +1405,7 @@ fn run_chat(load_specs: &[String]) {
     }
 
     // ONE reasoner over English + the whole loaded set. It BORROWS the one shared
-    // English the tokenizer also uses (`reasoner.english()`, the wasm pattern), so
+    // English the tokenizer also uses (`reasoner.substrate()`, the wasm pattern), so
     // English is resident once; the loaded ontologies are shared as `Rc` handles.
     let mut loaded_rc: Vec<std::rc::Rc<_>> = loaded.into_iter().map(std::rc::Rc::new).collect();
     // GROUNDING PASS: mint every loaded ontology's declared cross-ontology type
@@ -1423,7 +1423,7 @@ fn run_chat(load_specs: &[String]) {
         return;
     }
     let reasoner = ComposedReasoner::new(chat_english_static(), loaded_rc);
-    let language: &English = reasoner.english();
+    let language: &Lexicon = reasoner.substrate();
 
     println!("pr4xis — axiomatic intelligence");
     println!(
@@ -1676,7 +1676,7 @@ fn resolve_pronouns(input: &str, state: &engine::DialogueState, language: &dyn L
     resolved.join(" ")
 }
 
-fn load_language(path: &str) -> Result<English, String> {
+fn load_language(path: &str) -> Result<Lexicon, String> {
     if !Path::new(path).exists() {
         return Err(format!(
             "WordNet XML not found at: {}\nRun `pr4xis update wordnet` to fetch it, or set WORDNET_XML to an existing path.",
@@ -1688,7 +1688,7 @@ fn load_language(path: &str) -> Result<English, String> {
     let xml = std::fs::read_to_string(path).map_err(|e| format!("Failed to read: {}", e))?;
     let wn =
         lmf::reader::read_wordnet(&xml).map_err(|e| format!("Failed to parse WordNet: {}", e))?;
-    let language = English::from_wordnet(&wn);
+    let language = english_from_wordnet(&wn);
     eprintln!(
         "done ({} concepts, {} words)",
         language.concept_count().value,

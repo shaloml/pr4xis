@@ -19,7 +19,7 @@
 //!
 //! * `suffix_texts` — the WARM reader:
 //!   the stemming loop in
-//!   [`lexical_lookup_all`](super::ontology::English) iterates the suffix affixes
+//!   [`lexical_lookup_all`](super::ontology::Lexicon) iterates the suffix affixes
 //!   and strips them from the surface. This reads the archive ZERO-COPY (each
 //!   suffix's `text` as an `ArchivedString`
 //!   `&str`), no allocation, byte-identical stripping.

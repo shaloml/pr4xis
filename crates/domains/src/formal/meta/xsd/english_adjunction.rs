@@ -15,7 +15,7 @@
 //! well-behaved lens. Hofmann, Pierce & Wagner (2011) make the
 //! complement explicit in their symmetric-lens framework.
 //!
-//! For praxis: chat reasons through `&English` + `&UsCode` together
+//! For praxis: chat reasons through `&Lexicon` + `&UsCode` together
 //! — the English adjoint plus the structural complement. Together
 //! they're sufficient. English alone is not.
 //!
@@ -55,7 +55,7 @@ use super::english_projection::{
 };
 use super::from_xsd_parser::XsdOntologyInstance;
 use super::ontology::{XsdCategory, XsdConcept, XsdRelation, XsdRelationKind};
-use crate::cognitive::linguistics::english::ontology::English;
+use crate::cognitive::linguistics::english::ontology::Lexicon;
 
 // =============================================================================
 // Left adjoint — concept-level lift from English labels to XSD concepts.
@@ -269,7 +269,7 @@ pub struct LiftedSchemaComponent {
 pub fn lift_english_term_to_schema_components(
     term: &str,
     instance: &XsdOntologyInstance,
-    _english: &English,
+    _english: &Lexicon,
 ) -> Vec<LiftedSchemaComponent> {
     let needle = term.trim().to_lowercase();
     if needle.is_empty() {
@@ -296,7 +296,7 @@ pub fn lift_english_term_to_schema_components(
 pub fn lift_and_project(
     term: &str,
     instance: &XsdOntologyInstance,
-    english: &English,
+    english: &Lexicon,
 ) -> Vec<(LiftedSchemaComponent, alloc::vec::Vec<String>)> {
     let lifted = lift_english_term_to_schema_components(term, instance, english);
     lifted

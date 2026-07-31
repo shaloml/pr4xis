@@ -657,7 +657,7 @@ pub fn usc_runtime_ontology(
 pub fn usc_runtime_ontology_with_defines(
     usc: &UsCode,
     name: OntologyName,
-    lang: &crate::cognitive::linguistics::english::English,
+    lang: &crate::cognitive::linguistics::english::Lexicon,
     verbnet: &crate::cognitive::linguistics::verbnet::ontology::VerbNet,
     mint_domain: &OntologyName,
 ) -> Result<RuntimeOntology, MaterializeError> {
@@ -733,7 +733,7 @@ pub fn usc_runtime_ontology_with_defines(
 /// by this cache producer.
 pub fn compute_defines_overlay(
     usc: &UsCode,
-    lang: &crate::cognitive::linguistics::english::English,
+    lang: &crate::cognitive::linguistics::english::Lexicon,
     verbnet: &crate::cognitive::linguistics::verbnet::ontology::VerbNet,
     mint_domain: &OntologyName,
 ) -> Vec<(String, String)> {

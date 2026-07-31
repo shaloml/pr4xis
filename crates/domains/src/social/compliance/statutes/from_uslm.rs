@@ -1,6 +1,6 @@
 //! USLM → Statute functor.
 //!
-//! Mirror of [`crate::cognitive::linguistics::english::English::from_wordnet`][english]
+//! Mirror of [`crate::cognitive::linguistics::english::english_from_wordnet`][english]
 //! for legal statutes: given a parsed [`UsCodeSection`] (the runtime
 //! USLM value), produce a typed [`Statute`].
 //!
@@ -12,7 +12,7 @@
 //! This guarantees that XML-derived statutes pass the same CURIE-
 //! validity / dangling-relation / unknown-relation-kind checks.
 //!
-//! [english]: crate::cognitive::linguistics::english::English::from_wordnet
+//! [english]: crate::cognitive::linguistics::english::english_from_wordnet
 //! [structural_data]: crate::applied::data_provisioning::registry::StructuralData
 //!
 //! # Term + relation derivation

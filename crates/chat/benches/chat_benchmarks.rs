@@ -1,10 +1,10 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 
-use pr4xis_domains::cognitive::linguistics::english::English;
+use pr4xis_domains::cognitive::linguistics::english::english_sample;
 
 fn bench_chat(c: &mut Criterion) {
-    let en = English::sample();
+    let en = english_sample();
 
     let mut group = c.benchmark_group("chat");
 

@@ -14,7 +14,7 @@ use pr4xis_domains::applied::data_provisioning::usc_title_lexicon::{
     USC_TITLE_LEXICON_NAME, titles_held_in, usc_title_lexicon,
 };
 use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
-use pr4xis_domains::cognitive::linguistics::english::English;
+use pr4xis_domains::cognitive::linguistics::english::Lexicon;
 use pr4xis_domains::formal::information::diagnostics::trace_functors::PipelineTrace;
 use pr4xis_domains::formal::information::knowledge::{
     LoadEvent, LoadEventKind, LoadedRef, Residency, ontology_capabilities,
@@ -60,7 +60,7 @@ const ENGLISH_STORES_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/engli
 /// unpinned Language source, or embedded bytes that do not hash to the
 /// committed pin (tampered / stale / an empty-corpus build), refuse — a
 /// build-invariant violation, never a silent install.
-fn load_english() -> English {
+fn load_english() -> Lexicon {
     use pr4xis_domains::applied::data_provisioning::registry::{
         language_source, lock_store_bundle_signature,
     };
@@ -83,7 +83,7 @@ fn load_english() -> English {
 }
 
 /// The single embedded English instance, materialized ONCE from the baked
-/// `.prx.gz` behind a process-wide `OnceLock` and shared as a `&'static English`.
+/// `.prx.gz` behind a process-wide `OnceLock` and shared as a `&'static Lexicon`.
 ///
 /// This is the browser analogue of the native `english_loaded()` — but built from
 /// the baked bytes ([`load_english`]) instead of `std::fs`, because the wasm
@@ -91,9 +91,9 @@ fn load_english() -> English {
 /// builds BORROW this one instance, so the ~73 MiB WordNet model is resident
 /// exactly once rather than owned twice. Sound because `English` is `Sync` and the
 /// `OnceLock` makes the instance genuinely `'static`.
-fn english_static() -> &'static English {
+fn english_static() -> &'static Lexicon {
     use std::sync::OnceLock;
-    static INSTANCE: OnceLock<English> = OnceLock::new();
+    static INSTANCE: OnceLock<Lexicon> = OnceLock::new();
     INSTANCE.get_or_init(load_english)
 }
 
@@ -281,7 +281,7 @@ pub struct Pr4xis {
     /// The embedded English language model — BORROWED from the single
     /// [`english_static`] instance, not owned. The `ComposedReasoner` in
     /// `composed` borrows the SAME instance, so English is resident once.
-    english: &'static English,
+    english: &'static Lexicon,
     /// Every runtime-loaded source — USC titles, OWL vocabularies, and
     /// new-format `.prx` ontologies — projected into the generic
     /// [`Archive`](pr4xis_runtime::archive::Archive) by its functor-as-data
@@ -1036,7 +1036,7 @@ impl Pr4xis {
         // directly, so a `ChatOutcome::Conditional` prompt's pending rule
         // survives to the next call on this SAME `Pr4xis` instance.
         let result = match &self.composed {
-            Some(composed) => self.session.ask(composed.english(), composed, input),
+            Some(composed) => self.session.ask(composed.substrate(), composed, input),
             None => self.session.ask(self.english, self.english, input),
         };
         // The full wire envelope — the SAME projection `chat_batch` writes per
@@ -1113,7 +1113,7 @@ impl Pr4xis {
             .map(|question| {
                 let result = match &self.composed {
                     Some(composed) => {
-                        pr4xis_chat::process_with_reasoner(composed.english(), composed, question)
+                        pr4xis_chat::process_with_reasoner(composed.substrate(), composed, question)
                     }
                     None => {
                         pr4xis_chat::process_with_reasoner(self.english, self.english, question)
@@ -1702,7 +1702,7 @@ impl Pr4xis {
     /// version per source, doc §4.5), recording a `Replace` event; a DIFFERENT
     /// name with identical content coexists (content equality is not the identity).
     ///
-    /// The composed reasoner BORROWS the single embedded [`English`]
+    /// The composed reasoner BORROWS the single embedded [`Lexicon`]
     /// ([`english_static`], the same instance `Pr4xis` holds), so the loaded
     /// ontologies are grounded into a complete English lexicon via the Lemon
     /// functor without rebuilding or re-owning the ~73 MiB model. This rebuild of
@@ -2161,7 +2161,7 @@ mod acceptance {
     /// genuinely abstains without the corpus, and answers from the loaded gloss
     /// with it. Returns `(surface, gloss)`. Discovered, not hardcoded: we scan
     /// the loaded nodes against a fresh English model.
-    fn demo_concept(english: &English) -> (String, String) {
+    fn demo_concept(english: &Lexicon) -> (String, String) {
         let onto = embedded_ontology();
         for node in onto.archive().nodes.iter() {
             let surface = node.name.to_lowercase();
@@ -3393,7 +3393,7 @@ mod browser_acceptance {
     /// same discovery the native `acceptance::demo_concept` does, so a faked
     /// embedded ontology carrying a different gloss cannot pass: the asserted
     /// gloss is whatever the loaded `.prx` actually declares.
-    fn demo_concept(english: &English) -> (String, String) {
+    fn demo_concept(english: &Lexicon) -> (String, String) {
         let onto = embedded_ontology();
         for node in onto.archive().nodes.iter() {
             let surface = node.name.to_lowercase();

@@ -209,6 +209,8 @@ use crate::cognitive::linguistics::verbnet::store::VerbNetStore;
 use crate::formal::relations::ontology::{equivalence_relation_kind, similarity_relation_kind};
 #[cfg(test)]
 use pr4xis_runtime::ontology::subsumption_kind;
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 /// The result of [`best_reaching_pair`] — which of the candidate
 /// `(child, parent)` pairs, if any, the two-entity relation path may trust,
@@ -420,7 +422,7 @@ pub fn best_reaching_pair(
 mod tests {
     use super::*;
     use crate::cognitive::linguistics::conceptnet::ontology::{ConceptNet, ConceptNetEdge};
-    use crate::cognitive::linguistics::english::English;
+    use crate::cognitive::linguistics::english::Lexicon;
     use crate::cognitive::linguistics::framenet::ontology::{FrameNet, FrameNetLexicalUnit};
     use crate::cognitive::linguistics::verbnet::ontology::{VerbNet, VerbNetClass, VerbNetMember};
     use crate::social::software::markup::xml::lmf::reader::read_wordnet;
@@ -474,7 +476,7 @@ mod tests {
     <Synset id="s-mammal" ili="i2" partOfSpeech="n"><Definition>a warm-blooded vertebrate</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
         let dog = en.lookup("dog")[0];
         let mammal = en.lookup("mammal")[0];
         let kind = subsumption_kind();
@@ -536,7 +538,7 @@ mod tests {
     <Synset id="s-harm-decrease" ili="i4" partOfSpeech="n"><Definition>a reduction or amount removed</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
         let cut_ids = en.lookup("cut");
         let harm_ids = en.lookup("harm");
         assert_eq!(cut_ids.len(), 2);
@@ -592,7 +594,7 @@ mod tests {
     <Synset id="s-y" ili="i3" partOfSpeech="n"><Definition>gamma</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
         let x_ids = en.lookup("x");
         let y = en.lookup("y")[0];
         assert_eq!(x_ids.len(), 2);
@@ -633,7 +635,7 @@ mod tests {
     <Synset id="s-b" ili="i2" partOfSpeech="n"><Definition>the of a</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        let en = English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
+        let en = english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"));
         let a = en.lookup("a")[0];
         let b = en.lookup("b")[0];
         assert_eq!(gloss_overlap_score(&en, a, b), 0);
@@ -643,7 +645,7 @@ mod tests {
     /// so `reaches` has exactly one candidate pair to find) mirroring the
     /// real cut/end shape closely enough to exercise the corroboration gate
     /// without needing the full real corpus.
-    fn cut_end_lone_hit_fixture() -> English {
+    fn cut_end_lone_hit_fixture() -> Lexicon {
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -653,7 +655,7 @@ mod tests {
     <Synset id="s-end" ili="i2" partOfSpeech="v"><Definition>bring to an end or halt</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
+        english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
     }
 
     /// Two-class VerbNet fixture: `cut` and `end` share `stop-55.4` (mirrors

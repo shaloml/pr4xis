@@ -4874,9 +4874,9 @@ mod tests {
     /// following IN-vocabulary noun, without pulling in the full loaded
     /// English corpus — "pca"/"evv" are deliberately absent so they stay
     /// genuinely out-of-vocabulary. Function words ("the", "an") are built
-    /// automatically by `English::from_wordnet`, mirroring `tests.rs`'s own
+    /// automatically by `english_from_wordnet`, mirroring `tests.rs`'s own
     /// `sample_lang()`.
-    fn oov_compound_test_lang() -> crate::cognitive::linguistics::english::English {
+    fn oov_compound_test_lang() -> crate::cognitive::linguistics::english::Lexicon {
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="test" label="Test" language="en" email="" license="" version="1.0" url="">
@@ -4887,7 +4887,7 @@ mod tests {
   </Lexicon>
 </LexicalResource>"#;
         let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(LMF).expect("LMF");
-        crate::cognitive::linguistics::english::English::from_wordnet(&wn)
+        crate::cognitive::linguistics::english::english_from_wordnet(&wn)
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -4929,7 +4929,7 @@ mod tests {
   </Lexicon>
 </LexicalResource>"#;
         let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(LMF).expect("LMF");
-        let lang = crate::cognitive::linguistics::english::English::from_wordnet(&wn);
+        let lang = crate::cognitive::linguistics::english::english_from_wordnet(&wn);
         let vocab = operators::vocabulary();
         let dashes = dash_punctuation::vocabulary();
         let (words, sentence_initial, _comma_after, _semicolon_after) =

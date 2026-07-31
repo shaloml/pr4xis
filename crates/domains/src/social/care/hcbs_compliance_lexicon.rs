@@ -88,15 +88,15 @@ mod tests {
     use super::*;
     use std::sync::OnceLock;
 
-    use crate::cognitive::linguistics::english::English;
+    use crate::cognitive::linguistics::english::{Lexicon, english_from_wordnet, english_sample_static};
     use crate::cognitive::linguistics::english::bridge::{FORM_KIND, project_lexicon_archive};
     use pr4xis_runtime::archive::Archive;
     use pr4xis_runtime::definition::SOURCE_KIND;
 
     /// The REAL registered lexicon, loaded once and projected once (the
     /// `us_legal_lexicon` test shape).
-    fn lexicon_projection() -> &'static (English, Archive) {
-        static PROJ: OnceLock<(English, Archive)> = OnceLock::new();
+    fn lexicon_projection() -> &'static (Lexicon, Archive) {
+        static PROJ: OnceLock<(Lexicon, Archive)> = OnceLock::new();
         PROJ.get_or_init(|| {
             let xml = crate::applied::data_provisioning::raw_source_prx::raw_source_text_embedded(
                 HCBS_COMPLIANCE_LEXICON_NAME,
@@ -105,7 +105,7 @@ mod tests {
             );
             let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(&xml)
                 .expect("the registered hcbs_compliance_lexicon parses as WN-LMF");
-            let english = English::from_wordnet(&wn);
+            let english = english_from_wordnet(&wn);
             let archive = project_lexicon_archive(&english);
             (english, archive)
         })
@@ -197,7 +197,7 @@ mod tests {
 
         let onto = hcbs_compliance_lexicon_runtime_ontology()
             .expect("the registered hcbs_compliance_lexicon materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         // The define-style probe: canonical lemmas AND synonym/abbreviation
         // surfaces resolve to the loaded concept. The gloss is the text a
@@ -248,7 +248,7 @@ mod tests {
             .lookup("dog")
             .iter()
             .copied()
-            .find(|&id| matches!(composed.decode(id), Some(GroundedConcept::English(_))))
+            .find(|&id| matches!(composed.decode(id), Some(GroundedConcept::Substrate(_))))
             .expect("the English substrate resolves its own word");
         assert!(
             composed
@@ -269,7 +269,7 @@ mod tests {
 
         let onto = hcbs_compliance_lexicon_runtime_ontology()
             .expect("the registered hcbs_compliance_lexicon materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         let loaded_id = |surface: &str| {
             composed

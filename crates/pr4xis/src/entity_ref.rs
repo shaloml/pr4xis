@@ -15,7 +15,7 @@ use core::marker::PhantomData;
 
 /// Typed const-constructable handle into an ontology corpus.
 ///
-/// Phantom marker `P` distinguishes handles per ontology — `EntityRef<English>`
+/// Phantom marker `P` distinguishes handles per ontology — `EntityRef<Lexicon>`
 /// and `EntityRef<UsCode>` are distinct types at compile time but compile to
 /// the same machine code (a single u64). Const-constructable so it can appear
 /// directly inside `&'static [(EntityRef<P>, EntityRef<P>)]` static arrays

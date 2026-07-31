@@ -21,7 +21,7 @@
 //!
 //! ## The join, and why it is on the synset id
 //!
-//! [`English::from_wordnet`](crate::cognitive::linguistics::english::English::from_wordnet)
+//! [`english_from_wordnet`](crate::cognitive::linguistics::english::english_from_wordnet)
 //! projects a `Synset` to a `Concept` carrying `original_id = synset.id`, and
 //! [`project_lexicon_archive`] names each archive node by that same
 //! `original_id`. The synset id is therefore carried UNCHANGED from the XML
@@ -30,7 +30,7 @@
 //! spans the whole pipeline, and the provenance can be joined onto the projected
 //! archive without widening `Concept` or `English` at all.
 //!
-//! That matters beyond taste: `Concept`, `English::from_wordnet` and
+//! That matters beyond taste: `Concept`, `english_from_wordnet` and
 //! `project_lexicon_archive` are all members of the defines-overlay code
 //! dependency closure
 //! ([`DEFINES_GRAMMAR_CLOSURE_FILES`](super::defines_grammar_signature::DEFINES_GRAMMAR_CLOSURE_FILES)),
@@ -79,7 +79,7 @@ use pr4xis_runtime::archive::Archive;
 use pr4xis_runtime::definition::{DEFINITION_SOURCE_REL, EdgeTarget, source_atom};
 use pr4xis_runtime::ontology::{RuntimeOntology, materialize};
 
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::english_from_wordnet;
 use crate::cognitive::linguistics::english::bridge::{
     LexiconBridgeError, english_functor, project_lexicon_archive,
 };
@@ -162,7 +162,7 @@ pub fn citations_of(dc_source: &str) -> Vec<&str> {
 pub fn attach_definition_provenance(archive: &mut Archive, wn: &WordNet) {
     // name → node position. `project_lexicon_archive` emits one node per
     // concept, named by its `original_id` — which IS the synset id, carried
-    // through `English::from_wordnet` unchanged. The join key is therefore the
+    // through `english_from_wordnet` unchanged. The join key is therefore the
     // id both sides already agree on, never a re-derived string.
     // Resolved in a scope that ENDS before the archive is written to: the walk
     // below only needs `(node position, citation)` pairs, and the citations are
@@ -217,7 +217,7 @@ pub fn attach_definition_provenance(archive: &mut Archive, wn: &WordNet) {
 /// [`lexicon_runtime_ontology_from_lmf`](crate::cognitive::linguistics::english::bridge::lexicon_runtime_ontology_from_lmf):
 ///
 /// ```text
-/// read_wordnet → English::from_wordnet → project_lexicon_archive
+/// read_wordnet → english_from_wordnet → project_lexicon_archive
 ///              → attach_definition_provenance   ← the one added step
 ///              → apply(english_functor) → materialize(name)
 /// ```
@@ -236,7 +236,7 @@ pub fn lexicon_runtime_ontology_from_lmf(
 ) -> Result<RuntimeOntology, LexiconBridgeError> {
     let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(lmf_xml)
         .map_err(LexiconBridgeError::Lmf)?;
-    let english = English::from_wordnet(&wn);
+    let english = english_from_wordnet(&wn);
     let mut source = project_lexicon_archive(&english);
     attach_definition_provenance(&mut source, &wn);
     let praxis = apply(&english_functor().action, &source)
@@ -324,7 +324,7 @@ mod tests {
     fn provenance_attaches_only_where_the_lexicon_declares_it() {
         let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(LMF)
             .expect("the fixture is well-formed WN-LMF");
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
         let mut archive = project_lexicon_archive(&english);
         let before = archive.nodes.len();
         attach_definition_provenance(&mut archive, &wn);

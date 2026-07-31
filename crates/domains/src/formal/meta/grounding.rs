@@ -51,7 +51,7 @@ use pr4xis_runtime::grounding::{LinkError, ground, type_lens};
 use pr4xis_runtime::lens::archive_lens::{ArchivedGeneratorActionView, archived_grounded};
 use pr4xis_runtime::ontology::{RuntimeOntology, materialize, subsumption_kind};
 
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::Lexicon;
 use crate::cognitive::linguistics::english::bridge::{ENGLISH_ONTOLOGY, english_atom_address};
 
 /// Mint the cross-ontology TYPE edges an [`Archive`] declares — the general
@@ -175,7 +175,7 @@ pub fn ground_declared(
 /// set.
 pub fn ground_loaded_set(
     loaded: &mut [Rc<RuntimeOntology>],
-    english: &English,
+    english: &Lexicon,
 ) -> Result<(), LinkError> {
     // FAIL-CLOSED one-level guard (the documented contract, enforced): refuse the
     // whole pass if any loaded ontology is both a grounding target and a grounding
@@ -371,7 +371,7 @@ fn resolve_target_atom(
     concept: &str,
     node_kind: &str,
     loaded: &[Rc<RuntimeOntology>],
-    english: &English,
+    english: &Lexicon,
 ) -> Result<ContentAddress, LinkError> {
     let key = (target.to_string(), concept.to_string());
     if let Some(&atom) = cache.get(&key) {
@@ -468,6 +468,7 @@ fn dedup_edges(archive: &mut Archive) {
 mod tests {
     use super::*;
     use crate::cognitive::linguistics::english::bridge::project_archive_with_forms;
+    use crate::cognitive::linguistics::english::{LexicalReasoner, english_sample_static};
     use pr4xis_runtime::connection::Connection;
     use pr4xis_runtime::definition::Definition;
 
@@ -923,7 +924,7 @@ mod tests {
         ];
         let mut set = set;
         assert_eq!(
-            ground_loaded_set(&mut set, English::sample_static()),
+            ground_loaded_set(&mut set, english_sample_static()),
             Err(LinkError::GroundingTargetIsSource {
                 target: "taxonomy".to_string(),
             }),
@@ -1071,7 +1072,6 @@ mod tests {
     #[test]
     fn the_committed_into_english_prx_answers_through_english_from_disk_bytes() {
         use crate::cognitive::linguistics::composed::{ComposedReasoner, GroundedConcept};
-        use crate::cognitive::linguistics::english::{English, LexicalReasoner};
         use pr4xis::ontology::meta::OntologyName;
         use pr4xis_runtime::ontology::subsumption_kind;
 
@@ -1089,7 +1089,7 @@ mod tests {
 
         // Ground the declared into-English functor against the TRANSIENT English
         // target peer (the lean pre-materialize atom layer), materialize, compose.
-        let english = English::sample_static();
+        let english = english_sample_static();
         let mut peers: BTreeMap<String, Archive> = BTreeMap::new();
         peers.insert(
             ENGLISH_ONTOLOGY.to_string(),
@@ -1125,7 +1125,7 @@ mod tests {
                 .lookup(surface)
                 .iter()
                 .copied()
-                .find(|&id| matches!(composed.decode(id), Some(GroundedConcept::English(_))))
+                .find(|&id| matches!(composed.decode(id), Some(GroundedConcept::Substrate(_))))
                 .unwrap_or_else(|| panic!("no english concept resolves for {surface:?}"))
         };
 
@@ -1166,7 +1166,7 @@ mod tests {
     #[pr4xis::praxis_value(Deterministic, Verifiable)]
     #[test]
     fn per_name_english_resolver_agrees_with_the_full_projection() {
-        let english = English::sample_static();
+        let english = english_sample_static();
         let full = project_archive_with_forms(english);
         let mut seen: BTreeSet<&str> = BTreeSet::new();
         for node in &full.nodes {
@@ -1212,7 +1212,7 @@ mod tests {
             ),
             Rc::new(materialize(taxonomy(), OntologyName::new_static("taxonomy")).unwrap()),
         ];
-        ground_loaded_set(&mut set, English::sample_static()).expect("grounds");
+        ground_loaded_set(&mut set, english_sample_static()).expect("grounds");
 
         // The reference: ground_declared over the owned peer set.
         let mut peers = BTreeMap::new();
@@ -1226,7 +1226,7 @@ mod tests {
 
         // English leg: the committed into-English menagerie grounds identically
         // through the per-name resolver and through the owned English peer.
-        let english = English::sample_static();
+        let english = english_sample_static();
         let mut en_set = alloc::vec![Rc::new(
             materialize(
                 menagerie_into_english_archive(),

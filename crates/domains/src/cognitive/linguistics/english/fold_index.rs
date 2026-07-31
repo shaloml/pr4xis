@@ -7,7 +7,7 @@
 //!
 //! Only entries whose OWN fold DIFFERS from their exact-case key are
 //! included — an already-lowercase lemma ("dog") needs no fold-index entry,
-//! since [`lookup_case_folded`](super::ontology::LexicalReasoner::lookup_case_folded)
+//! since [`lookup_case_folded`](crate::cognitive::linguistics::reasoner::LexicalReasoner::lookup_case_folded)
 //! tries the folded query against the ordinary exact index FIRST (covering
 //! an all-caps/title-case typo of an already-lowercase lemma for free)
 //! before consulting this index for the genuinely case-marked population

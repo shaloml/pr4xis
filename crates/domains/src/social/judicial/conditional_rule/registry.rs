@@ -357,9 +357,9 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn matches_only_when_the_object_shares_the_rules_own_vocabulary() {
-        use crate::cognitive::linguistics::english::English;
+        use crate::cognitive::linguistics::english::{english_sample_static};
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let matched =
             rule_for_predicate_and_object(english, "eligible for", "the transfer of assets")
                 .expect("an object naming the rule's own evidence vocabulary must match");
@@ -442,9 +442,9 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn registry_dispatches_each_object_to_its_own_rule() {
-        use crate::cognitive::linguistics::english::English;
+        use crate::cognitive::linguistics::english::english_sample_static;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let incident =
             rule_for_predicate_and_object(english, "eligible for", "critical incident reporting")
                 .expect("a critical-incident object must match the critical-incident rule");
@@ -465,9 +465,9 @@ mod tests {
     #[pr4xis::praxis_value(Honest)]
     #[test]
     fn a_different_predicate_never_matches() {
-        use crate::cognitive::linguistics::english::English;
+        use crate::cognitive::linguistics::english::english_sample_static;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         assert!(
             rule_for_predicate_and_object(english, "responsible for", "the transfer of assets")
                 .is_none()

@@ -2,7 +2,7 @@
 //!
 //! Every WordNet sense names exactly one synset (Fellbaum 1998): the LMF
 //! `Sense` record's `synset` attribute. `English` assigns each sense a dense
-//! [`SenseId`] at [`from_wordnet`](super::ontology::English::from_wordnet)
+//! [`SenseId`] at [`from_wordnet`](super::ontology::english_from_wordnet)
 //! time (Phase 2) but, until this store, never retained which [`ConceptId`]
 //! that sense belongs to — the mapping was a build-time-only local
 //! (`sense_to_id`, keyed the other direction) dropped once the sense-level

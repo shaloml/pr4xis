@@ -130,7 +130,7 @@ impl XstsCorpus {
 ///
 /// This is the "load like English" accessor — downstream code calls
 /// `loaded_xsts()` once and queries the returned `XstsCorpus` the
-/// same way `English::from_wordnet()` consumers query the loaded
+/// same way `english_from_wordnet()` consumers query the loaded
 /// WordNet. The byte-level registration in `praxis.toml` /
 /// `praxis.lock` (with hash-pinning + audit-on-load) lives on; this
 /// accessor is the typed-layer surface above it.

@@ -63,7 +63,7 @@ pub fn english_irregulars() -> Vec<IrregularForm> {
 /// that only wants to *read* the table pays for a full clone of ~7,470 rows,
 /// each carrying two heap `String`s. That is fine once; it is catastrophic on
 /// a hot path. `lexical_lookup_all`
-/// ([`English`](crate::cognitive::linguistics::english::ontology)) calls
+/// ([`Lexicon`](crate::cognitive::linguistics::english::ontology)) calls
 /// [`ing_form`](super::generation::ing_form) and
 /// [`is_plural_form_of`](super::generation::is_plural_form_of) per lemmatized
 /// stem candidate per token, so the clone was measured firing 156 times per

@@ -1,9 +1,9 @@
-//! The WordNet → `.prx` bridge — project the loaded [`English`] domain struct
+//! The WordNet → `.prx` bridge — project the loaded [`Lexicon`] domain struct
 //! into a content-addressed runtime [`Archive`](pr4xis_runtime::archive::Archive),
 //! then relabel it into the praxis schema with a projection carried AS DATA.
 //!
 //! This is the domains half of the B1 engine bridge (#87): it dissolves the
-//! SUBSTRATE SPLIT. `english_loaded()` hands back an [`English`] — a closed
+//! SUBSTRATE SPLIT. `english_loaded()` hands back an [`Lexicon`] — a closed
 //! domain struct whose synsets are positional `Reference<4>` indices and whose
 //! relations are typed `HashMap`s. That is NOT a runtime
 //! [`Archive`](pr4xis_runtime::archive::Archive), so a generic engine has no
@@ -29,7 +29,7 @@
 //!
 //! Only `hypernym` (the Subsumption-closure-bearing relation) is projected — it
 //! is exactly what the grounding gate ("is a dog an animal") needs. Meronymy is
-//! a DECLARED follow-up, not a stub: the [`English`] struct's `mereology_parts`
+//! a DECLARED follow-up, not a stub: the [`Lexicon`] struct's `mereology_parts`
 //! map conflates the six holo-/mero- sub-types into one whole→part map (its
 //! `is_mereology()` filter treats `synset.id` as the whole even for the `mero_*`
 //! relations, whose true direction is part→whole), so projecting Parthood from
@@ -56,8 +56,10 @@ use pr4xis_runtime::connection::Connection;
 use pr4xis_runtime::definition::{CANONICAL_FORM_REL, Definition, EdgeTarget};
 use pr4xis_runtime::ontology::{MaterializeError, RuntimeOntology, materialize};
 
-use super::ontology::English;
+use super::ontology::{Lexicon, english_from_wordnet};
 use crate::social::software::markup::xml::lmf::reader::LmfReadError;
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_sample, english_sample_static};
 
 /// The ontology name the projected English `.prx` materializes under — the same
 /// `OntologyName` the existing English-grounding path (`english_adjunction`)
@@ -90,7 +92,7 @@ pub const HYPERNYM_REL: &str = "hypernym";
 /// [`opposition_relation_kind`](crate::formal::relations::ontology::opposition_relation_kind))
 /// [`materialize`](pr4xis_runtime::ontology) leaves OUT of its transitive-fold
 /// set, so a single direct edge is the whole answer — the same semantics
-/// [`English::opposes`](super::ontology::English::opposes) already gives the
+/// [`Lexicon::opposes`](super::ontology::Lexicon::opposes) already gives the
 /// embedded lexicon's own antonym pairs, now available for a LOADED WN-LMF
 /// lexicon's concepts too.
 pub const OPPOSITION_REL: &str = "Opposition";
@@ -110,7 +112,7 @@ pub const ANTONYM_REL: &str = "antonym";
 // already imports.
 pub use pr4xis_runtime::definition::{FORM_KIND, form_atom};
 
-/// Project the loaded [`English`] struct into a content-addressed source
+/// Project the loaded [`Lexicon`] struct into a content-addressed source
 /// [`Archive`] — the functor `English → Archive`.
 ///
 /// Each [`Concept`](super::ontology::Concept) (synset) becomes a [`Definition`]:
@@ -125,7 +127,7 @@ pub use pr4xis_runtime::definition::{FORM_KIND, form_atom};
 /// Every hypernym target is itself a declared synset (the `English` taxonomy is
 /// built only from resolved synset ids), so the resulting archive satisfies the
 /// referential closure [`materialize`](pr4xis_runtime::ontology) requires.
-pub fn project_archive(english: &English) -> Archive {
+pub fn project_archive(english: &Lexicon) -> Archive {
     let nodes = english
         .concepts()
         .map(|concept| synset_definition(english, &concept))
@@ -145,7 +147,7 @@ pub fn project_archive(english: &English) -> Archive {
 /// `original_id`s, so a single-synset build is byte-identical to the full
 /// projection's node for that synset.
 pub fn synset_definition(
-    english: &English,
+    english: &Lexicon,
     concept: &super::concept_store::ConceptView<'_>,
 ) -> Definition {
     let mut edges: Vec<(String, EdgeTarget)> = english
@@ -212,7 +214,7 @@ pub fn synset_definition(
 /// [`form_atom`] is position-independent; the with-forms projection appends
 /// the identical atom).
 pub fn english_atom_address(
-    english: &English,
+    english: &Lexicon,
     name: &str,
 ) -> Result<Option<ContentAddress>, pr4xis_runtime::codec::CodecError> {
     if let Some(concept) = english.concept_by_synset(name) {
@@ -234,7 +236,7 @@ pub fn english_atom_address(
 /// synsets is unaffected; they exist purely as addressable written-form targets.
 /// (`project_archive` stays the lean synset-only reasoning projection; this is
 /// the grounding-target superset.)
-pub fn project_archive_with_forms(english: &English) -> Archive {
+pub fn project_archive_with_forms(english: &Lexicon) -> Archive {
     let mut archive = project_archive(english);
     archive
         .nodes
@@ -242,7 +244,7 @@ pub fn project_archive_with_forms(english: &English) -> Archive {
     archive
 }
 
-/// Project a loaded [`English`] struct into a LEXICALIZED source [`Archive`] —
+/// Project a loaded [`Lexicon`] struct into a LEXICALIZED source [`Archive`] —
 /// [`project_archive_with_forms`] PLUS the concept→surface edges: for every
 /// written form `w` in the word index, each concept `english.lookup(w)` resolves
 /// to gains a ([`CANONICAL_FORM_REL`], `Local(w)`) edge aimed at `w`'s appended
@@ -269,7 +271,7 @@ pub fn project_archive_with_forms(english: &English) -> Archive {
 ///   redundant edge — the node-name grounding already covers that surface;
 /// - a touched node's edge rows are canonicalized (sorted, deduped) so its
 ///   content address does not depend on lexicalization order.
-pub fn project_lexicon_archive(english: &English) -> Archive {
+pub fn project_lexicon_archive(english: &Lexicon) -> Archive {
     let mut archive = project_archive(english);
     // name → node position: `project_archive` emits one node per concept, named
     // by its `original_id`, so each written form's concepts are found by id.
@@ -412,7 +414,7 @@ impl core::fmt::Display for LexiconBridgeError {
 /// generic pipeline core, source-agnostic:
 ///
 /// ```text
-/// read_wordnet → English::from_wordnet → project_lexicon_archive
+/// read_wordnet → english_from_wordnet → project_lexicon_archive
 ///              → apply(english_functor) → materialize(name)
 /// ```
 ///
@@ -432,7 +434,7 @@ pub fn lexicon_runtime_ontology_from_lmf(
 ) -> Result<RuntimeOntology, LexiconBridgeError> {
     let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(lmf_xml)
         .map_err(LexiconBridgeError::Lmf)?;
-    let english = English::from_wordnet(&wn);
+    let english = english_from_wordnet(&wn);
     let source = project_lexicon_archive(&english);
     let praxis = apply(&english_functor().action, &source)
         .expect("the loaded english_functor is always a Functor action, which apply interprets");
@@ -487,9 +489,9 @@ mod tests {
     #[pr4xis::praxis_value(Extensible)]
     #[test]
     fn projects_every_synset_as_a_node() {
-        // English::sample() = dog, cat, mammal, animal (nouns) + run, see (verbs)
+        // english_sample() = dog, cat, mammal, animal (nouns) + run, see (verbs)
         // + big (adj) = 7 synsets.
-        let archive = project_archive(&English::sample());
+        let archive = project_archive(&english_sample());
         assert_eq!(archive.nodes.len(), 7, "one node per synset");
         assert!(
             archive.connections.is_empty(),
@@ -503,7 +505,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_synset_carries_its_hypernym_edge_and_gloss() {
-        let archive = project_archive(&English::sample());
+        let archive = project_archive(&english_sample());
         let dog = node(&archive, "s-dog");
         assert_eq!(
             dog.edges,
@@ -521,7 +523,7 @@ mod tests {
     #[test]
     fn a_taxonomy_root_has_no_outgoing_edges() {
         // `animal` is the top of the sample taxonomy — no hypernym.
-        let archive = project_archive(&English::sample());
+        let archive = project_archive(&english_sample());
         let animal = node(&archive, "s-animal");
         assert!(
             animal.edges.is_empty(),
@@ -538,7 +540,7 @@ mod tests {
         // `materialize` enforces. Projecting from the resolved `English` taxonomy
         // guarantees it; assert it directly so a regression is caught here, not
         // only downstream in `materialize`.
-        let archive = project_archive(&English::sample());
+        let archive = project_archive(&english_sample());
         let declared: BTreeSet<&str> = archive.nodes.iter().map(|n| n.name.as_str()).collect();
         for n in &archive.nodes {
             for (kind, target) in &n.edges {
@@ -559,7 +561,7 @@ mod tests {
     fn the_is_a_chain_is_present_as_generating_edges() {
         // dog ⊑ mammal ⊑ animal must appear as two raw hypernym generators that
         // the functor + materialize will later fold into the is-a closure.
-        let archive = project_archive(&English::sample());
+        let archive = project_archive(&english_sample());
         assert_eq!(
             node(&archive, "s-dog").edges,
             alloc::vec![(HYPERNYM_REL.to_string(), local("s-mammal"))]
@@ -578,7 +580,7 @@ mod tests {
         // adjective/adverb) must project the EXACT SAME edge list as before
         // this capability existed, so every content address depending on
         // `synset_definition` for a non-antonym concept is unchanged.
-        let archive = project_archive(&English::sample());
+        let archive = project_archive(&english_sample());
         assert_eq!(
             node(&archive, "s-dog").edges,
             alloc::vec![(HYPERNYM_REL.to_string(), local("s-mammal"))],
@@ -587,7 +589,7 @@ mod tests {
     }
 
     /// A tiny WN-LMF fixture declaring a sense-keyed antonym pair (hot#1 /
-    /// cold#1), the SAME shape [`English::opposes`]'s own test fixture uses —
+    /// cold#1), the SAME shape [`Lexicon::opposes`]'s own test fixture uses —
     /// two single-sense adjective synsets whose senses carry a mutual
     /// `SynsetRelation relType="antonym"` edge.
     const ANTONYM_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -613,7 +615,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_declared_antonym_projects_as_a_raw_antonym_edge() {
-        let english = English::from_wordnet(
+        let english = english_from_wordnet(
             &crate::social::software::markup::xml::lmf::reader::read_wordnet(ANTONYM_LMF)
                 .expect("the antonym fixture is well-formed WN-LMF"),
         );
@@ -669,7 +671,7 @@ mod tests {
     #[pr4xis::praxis_value(Extensible)]
     #[test]
     fn applying_the_functor_relabels_synset_kinds_into_praxis_kinds() {
-        let source = project_archive(&English::sample());
+        let source = project_archive(&english_sample());
         let target = apply(&english_functor().action, &source).expect("a Functor action applies");
 
         // Same cardinality — the functor relabels, never drops.
@@ -702,7 +704,7 @@ mod tests {
         // apply carries edge targets unchanged, so the functor's image is closed
         // exactly when its source is — the precondition materialize needs holds
         // after relabeling, not only before.
-        let source = project_archive(&English::sample());
+        let source = project_archive(&english_sample());
         let target = apply(&english_functor().action, &source).unwrap();
         let declared: BTreeSet<&str> = target.nodes.iter().map(|n| n.name.as_str()).collect();
         for n in &target.nodes {
@@ -724,7 +726,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn the_grounding_archive_carries_form_atoms_beside_the_synsets() {
-        let english = English::sample();
+        let english = english_sample();
         let reasoning = project_archive(&english);
         let grounding = project_archive_with_forms(&english);
         assert!(
@@ -748,7 +750,7 @@ mod tests {
     #[pr4xis::praxis_value(Honest)]
     #[test]
     fn a_denotes_floor_edge_resolves_to_a_form_atom_never_a_sense() {
-        let english = English::sample();
+        let english = english_sample();
         let archive = project_archive_with_forms(&english);
         let english_root = archive.root().unwrap();
 
@@ -808,7 +810,7 @@ mod tests {
         // Grounding a denotes floor into a SYNSET (a concept) would be a sense-level
         // over-claim. The structural tripwire catches it: the synset's kind is not
         // Form, so the floor's "resolved.kind == FORM_KIND" check rejects it.
-        let archive = project_archive_with_forms(&English::sample());
+        let archive = project_archive_with_forms(&english_sample());
         let dog_synset = archive
             .nodes
             .iter()
@@ -829,7 +831,7 @@ mod tests {
         // lexicalization — is a same-archive local edge to a DECLARED node
         // (the closure `materialize` enforces). The Form atoms are appended
         // for exactly the written forms the canonicalForm edges name.
-        let archive = project_lexicon_archive(&English::sample());
+        let archive = project_lexicon_archive(&english_sample());
         let declared: BTreeSet<&str> = archive.nodes.iter().map(|n| n.name.as_str()).collect();
         for n in &archive.nodes {
             for (kind, target) in &n.edges {
@@ -855,7 +857,7 @@ mod tests {
         // "dog" is a written form of the s-dog synset: the projection aims a
         // canonicalForm edge from the concept at the "dog" Form atom, KEEPING
         // the raw hypernym reasoning edge beside it.
-        let archive = project_lexicon_archive(&English::sample());
+        let archive = project_lexicon_archive(&english_sample());
         let dog = node(&archive, "s-dog");
         assert!(
             dog.edges
@@ -884,7 +886,7 @@ mod tests {
         // root — every consumer (materialize, grounding pins) sees ONE stable
         // content identity. The touched-node edge canonicalization (sort +
         // dedup) is what makes this hold independent of lexicalization order.
-        let english = English::sample();
+        let english = english_sample();
         let a = project_lexicon_archive(&english).root().unwrap();
         let b = project_lexicon_archive(&english).root().unwrap();
         assert_eq!(a, b, "the lexicon projection is content-deterministic");
@@ -906,7 +908,7 @@ mod tests {
             OntologyName::new_static("sample_lexicon"),
         )
         .expect("the sample lexicon materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         let ids = composed.lookup("dog");
         let loaded = ids
@@ -942,7 +944,7 @@ mod tests {
             OntologyName::new_static("antonym_lexicon"),
         )
         .expect("the antonym lexicon materializes");
-        let composed = ComposedReasoner::new(English::sample_static(), alloc::vec![Rc::new(onto)]);
+        let composed = ComposedReasoner::new(english_sample_static(), alloc::vec![Rc::new(onto)]);
 
         let hot = composed
             .lookup("hot")
@@ -976,7 +978,7 @@ mod tests {
     }
 
     /// The inline WN-LMF fixture the pipeline test loads — the same shape as the
-    /// one `English::sample()` embeds, cut to the dog ⊑ mammal witness pair.
+    /// one `english_sample()` embeds, cut to the dog ⊑ mammal witness pair.
     const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="test" label="Test" language="en" email="" license="" version="1.0" url="">

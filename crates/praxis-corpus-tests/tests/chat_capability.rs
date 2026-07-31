@@ -148,7 +148,7 @@ const NON_EDGE_CEILING: usize = 8;
 /// fresh per worker thread in [`corpus_breakdown`]'s parallel evaluation,
 /// mirroring `praxis_corpus_tests::caregiver::setup_reasoner`.
 fn build_reasoner(
-    english: &'static pr4xis_domains::cognitive::linguistics::english::English,
+    english: &'static pr4xis_domains::cognitive::linguistics::english::Lexicon,
 ) -> ComposedReasoner {
     let mut set = Vec::new();
     if let Some(usc) = first_provisioned_title()

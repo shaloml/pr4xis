@@ -6,7 +6,7 @@
 //! *loaded* runtime corpus here, materialised from its **committed compact
 //! `.prx.gz`** the same way
 //! [`crate::social::software::markup::xml::uslm::corpus::loaded`] loads the
-//! U.S. Code titles and [`crate::cognitive::linguistics::english::English`]
+//! U.S. Code titles and [`crate::cognitive::linguistics::english::Lexicon`]
 //! loads WordNet.
 //!
 //! ## The generalized, registry-driven `.prx` load path

@@ -17,6 +17,7 @@ use crate::cognitive::linguistics::english::verb_transitivity_index::VerbTransit
 use crate::cognitive::linguistics::english::word_index::WordIndex;
 use crate::cognitive::linguistics::english::writing_system_store::WritingSystemStore;
 use crate::cognitive::linguistics::lambek::pregroup::PregroupType;
+use crate::cognitive::linguistics::language::LanguageIdentity;
 use crate::cognitive::linguistics::lexicon::pos::*;
 use crate::cognitive::linguistics::morphology::MorphologicalRule;
 use crate::cognitive::linguistics::orthography::WritingSystem;
@@ -53,24 +54,38 @@ pub type ConceptId = Reference<4>;
 /// A sense identifier — a Ref32 pointing to a specific word-meaning pair.
 pub type SenseId = Reference<4>;
 
-/// The English language ontology — pre-computed, frozen, fast to query.
+/// A language's lexicon — pre-computed, frozen, fast to query.
 ///
 /// This is the OUTPUT of the loading functor. All adjacency maps are
 /// built once during initialization. Queries return references, not
 /// freshly allocated collections.
-/// The English language — a complete ontology implementing the Language trait.
+/// A complete language ontology implementing the Language trait.
 ///
-/// Built from WordNet via the `from_wordnet` functor. Contains:
+/// Built from a WN-LMF lexicon via the `from_wordnet` functor. Contains:
 /// - Concepts (synsets) with taxonomy, mereology, opposition
 /// - Function words (closed class, from OLiA categories)
 /// - Verb transitivity (from WordNet subcategorization frames)
 /// - Writing system, morphological rules
 /// - Pregroup type assignments
+/// - A [`LanguageIdentity`] naming which language this is
 ///
-/// This is ONE type, not two. The WordNet data and the Language interface
-/// are the same ontology — the functor from WordNet produces this.
+/// This is ONE type, not two: the WordNet data and the Language interface
+/// are the same ontology — the functor from a WN-LMF source produces this.
+/// It is also one type for EVERY language: nothing in the nine stores or the
+/// frame that persists them is English. English is a VALUE of this type
+/// (built by [`english_from_wordnet`] with English's four builders and
+/// identity), and the next language is another value with different
+/// parameters — "one ontology, many lexicons" made mechanical.
+///
+/// (Physically the type still lives in the `english` module beside the nine
+/// store modules; the module move to neutral space is a deliberate follow-up
+/// mechanical change, kept out of this semantic one.)
 #[derive(Debug)]
-pub struct English {
+pub struct Lexicon {
+    /// Which language this lexicon is — the per-language values the shared
+    /// `impl Language for Lexicon` reads (name, code, lemmatizer wiring).
+    /// Supplied by the loader, never persisted in the store bundle.
+    identity: LanguageIdentity,
     // === WordNet concept data ===
     /// All concepts (synsets) indexed by [`ConceptId`]. Held as a compact,
     /// zero-copy [`ConceptStore`] — under `prx` a single `rkyv`-archived buffer
@@ -302,9 +317,9 @@ pub struct Concept {
     pub ili: Option<String>,
 }
 
-impl LexicalReasoner for English {
+impl LexicalReasoner for Lexicon {
     fn lookup(&self, word: &str) -> &[ConceptId] {
-        English::lookup(self, word)
+        Lexicon::lookup(self, word)
     }
     fn lookup_case_folded(&self, word: &str) -> Vec<ConceptId> {
         use crate::cognitive::linguistics::orthography::case_folding;
@@ -313,7 +328,7 @@ impl LexicalReasoner for English {
         // (the overwhelming majority) needs no fold-index entry at all —
         // an all-caps/title-case query folds straight back to its ordinary
         // exact key.
-        let exact = English::lookup(self, &folded);
+        let exact = Lexicon::lookup(self, &folded);
         if !exact.is_empty() {
             return exact.to_vec();
         }
@@ -342,31 +357,31 @@ impl LexicalReasoner for English {
         )
     }
     fn concept(&self, id: ConceptId) -> Option<ConceptView<'_>> {
-        English::concept(self, id)
+        Lexicon::concept(self, id)
     }
     fn concept_by_synset(&self, s: &str) -> Option<ConceptView<'_>> {
-        English::concept_by_synset(self, s)
+        Lexicon::concept_by_synset(self, s)
     }
     fn parents(&self, id: ConceptId) -> &[ConceptId] {
-        English::parents(self, id)
+        Lexicon::parents(self, id)
     }
     fn children(&self, id: ConceptId) -> &[ConceptId] {
-        English::children(self, id)
+        Lexicon::children(self, id)
     }
     fn is_a(&self, c: ConceptId, a: ConceptId) -> bool {
-        English::is_a(self, c, a)
+        Lexicon::is_a(self, c, a)
     }
     fn ancestors(&self, id: ConceptId) -> Vec<ConceptId> {
-        English::ancestors(self, id)
+        Lexicon::ancestors(self, id)
     }
     fn common_ancestor(&self, a: ConceptId, b: ConceptId) -> Option<ConceptId> {
-        English::common_ancestor(self, a, b)
+        Lexicon::common_ancestor(self, a, b)
     }
     fn ancestor_chain(&self, child: ConceptId, ancestor: ConceptId) -> Option<Vec<ConceptId>> {
-        English::ancestor_chain(self, child, ancestor)
+        Lexicon::ancestor_chain(self, child, ancestor)
     }
     fn concept_count(&self) -> Quantity {
-        English::concept_count(self)
+        Lexicon::concept_count(self)
     }
     fn conditional_rule_for_predicate(
         &self,
@@ -379,8 +394,8 @@ impl LexicalReasoner for English {
     }
 }
 
-impl English {
-    /// Construct an English ontology from pre-computed parts.
+impl Lexicon {
+    /// Construct a language's lexicon from pre-computed parts.
     /// Used by the Language module's deployment functors (codegen, mmap, async).
     ///
     /// `sense_count` is the dense sense-id key space (`0..sense_count`) for the
@@ -388,11 +403,12 @@ impl English {
     /// no assigned senses (codegen) passes `0` and an empty `sense_concept` map
     /// — codegen's flat generated arrays carry no sense-level data at all (every
     /// other sense-level map is likewise empty on that path), so a codegen-built
-    /// `English` has no opposition reachability, consistent with its existing
+    /// `Lexicon` has no opposition reachability, consistent with its existing
     /// zero-sense-level-relations posture. The synset-level relations
     /// (mereology, `also_synset`, …) are keyed over `concepts.len()`.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
+        identity: LanguageIdentity,
         concepts: Vec<Concept>,
         word_index: HashMap<String, Vec<ConceptId>>,
         taxonomy_children: HashMap<ConceptId, Vec<ConceptId>>,
@@ -433,6 +449,7 @@ impl English {
         let sense_concept = SenseConceptIndex::build(sense_concept, sense_count);
         let concept_senses = concept_senses_index::build(&sense_concept, concept_count);
         Self {
+            identity,
             // Transcode the owned concept build into the compact store ONCE; the
             // source `Vec<Concept>` is consumed and freed, only the archived form
             // survives (§`concept_store`).
@@ -522,9 +539,14 @@ impl English {
         self.relations.edge_count(kind)
     }
 
-    /// Minimal sample English for testing — no full WordNet needed.
-    pub fn sample() -> Self {
-        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+}
+
+/// Minimal sample English for testing — no full WordNet needed. A free
+/// function, not an associated one: `sample`'s content is ENGLISH data (dog /
+/// cat / mammal, English subcat frames), so it belongs to the english module's
+/// loader surface, not to the language-neutral [`Lexicon`] type.
+pub fn english_sample() -> Lexicon {
+    let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="test" label="Test" language="en" email="" license="" version="1.0" url="">
     <LexicalEntry id="e-dog-n"><Lemma writtenForm="dog" partOfSpeech="n"/><Sense id="dog-n-01" synset="s-dog"/></LexicalEntry>
@@ -543,34 +565,67 @@ impl English {
     <Synset id="s-big" ili="i7" partOfSpeech="a"><Definition>of considerable size</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        // The sample XML is a compile-time const; parsing it is a
-        // structural invariant — if it fails, the test fixture is
-        // broken, not user input. expect() with a diagnostic message
-        // is appropriate here per the compliance "no silent failures"
-        // rule: this is a hard fail, not a swallowed error.
-        let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(xml)
-            .expect("English::sample() inline LMF fixture must parse");
-        Self::from_wordnet(&wn)
-    }
+    // The sample XML is a compile-time const; parsing it is a
+    // structural invariant — if it fails, the test fixture is
+    // broken, not user input. expect() with a diagnostic message
+    // is appropriate here per the compliance "no silent failures"
+    // rule: this is a hard fail, not a swallowed error.
+    let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(xml)
+        .expect("english_sample() inline LMF fixture must parse");
+    english_from_wordnet(&wn)
+}
 
-    /// [`English::sample`] behind a process-wide `OnceLock`, for callers that need
-    /// a shared `&'static English` — the [`ComposedReasoner`] fixtures, which now
-    /// BORROW their English (single-substrate-instance ownership) rather than own
-    /// it. `sample()` is a deterministic const-fixture parse, so one shared static
-    /// instance is observationally identical to a fresh `sample()` per call. Sound
-    /// because `English` is `Sync` (see the `assert_sync` witness below).
-    ///
-    /// [`ComposedReasoner`]: crate::cognitive::linguistics::composed::ComposedReasoner
-    pub fn sample_static() -> &'static English {
-        use std::sync::OnceLock;
-        static INSTANCE: OnceLock<English> = OnceLock::new();
-        INSTANCE.get_or_init(English::sample)
-    }
+/// [`english_sample`] behind a process-wide `OnceLock`, for callers that need
+/// a shared `&'static Lexicon` — the [`ComposedReasoner`] fixtures, which now
+/// BORROW their English (single-substrate-instance ownership) rather than own
+/// it. `english_sample()` is a deterministic const-fixture parse, so one shared
+/// static instance is observationally identical to a fresh `english_sample()`
+/// per call. Sound because `Lexicon` is `Sync` (see the `assert_sync` witness
+/// below).
+///
+/// [`ComposedReasoner`]: crate::cognitive::linguistics::composed::ComposedReasoner
+pub fn english_sample_static() -> &'static Lexicon {
+    use std::sync::OnceLock;
+    static INSTANCE: OnceLock<Lexicon> = OnceLock::new();
+    INSTANCE.get_or_init(english_sample)
+}
 
-    /// Build the English ontology from a WordNet instance.
-    /// This is the functor: WordNet → English.
+/// Build ENGLISH from a WordNet instance — [`Lexicon::from_wordnet`] with
+/// English's identity and its four language-specific builders supplied. This
+/// wrapper is the ONLY place those four builders are named together; the fold
+/// itself ([`Lexicon::from_wordnet`]) is a pure GWA-LMF functor with no English
+/// in it.
+pub fn english_from_wordnet(wn: &lmf::WordNet) -> Lexicon {
+    Lexicon::from_wordnet(
+        wn,
+        crate::cognitive::linguistics::language::english_identity(),
+        crate::cognitive::linguistics::language::build_english_function_words(),
+        crate::cognitive::linguistics::language::build_verb_transitivity(wn),
+        crate::cognitive::linguistics::orthography::english_writing_system(),
+        crate::cognitive::linguistics::morphology::english::english_rules(),
+    )
+}
+
+impl Lexicon {
+    /// Build a language's lexicon from a WN-LMF WordNet instance.
+    /// This is the functor: WordNet → Lexicon.
     /// Computes all adjacency maps ONCE (the initialization phase).
-    pub fn from_wordnet(wn: &lmf::WordNet) -> Self {
+    ///
+    /// The fold over `wn` is a pure GWA-LMF traversal — nothing in it is
+    /// specific to any language. What IS language-specific arrives as
+    /// parameters: the `identity` and the four builder outputs (closed-class
+    /// function words, verb transitivity frames, writing system, morphological
+    /// rules) that the old concrete-`English` path hardcoded at this exact
+    /// point. English supplies its four via [`english_from_wordnet`]; the next
+    /// language supplies its own.
+    pub fn from_wordnet(
+        wn: &lmf::WordNet,
+        identity: LanguageIdentity,
+        function_words: HashMap<String, Vec<LexicalEntry>>,
+        verb_transitivity: HashMap<String, Vec<Transitivity>>,
+        writing: WritingSystem,
+        morphology: Vec<MorphologicalRule>,
+    ) -> Self {
         let mut concepts = Vec::with_capacity(wn.synsets.len());
         let mut word_index: HashMap<String, Vec<ConceptId>> = HashMap::new();
         let mut synset_to_concept: HashMap<String, ConceptId> = HashMap::new();
@@ -795,20 +850,17 @@ impl English {
             }
         }
 
-        // Build Language data: function words, verb transitivity, writing, morphology
-        let function_words =
-            crate::cognitive::linguistics::language::build_english_function_words();
-        let verb_transitivity =
-            crate::cognitive::linguistics::language::build_verb_transitivity(wn);
-        let writing = crate::cognitive::linguistics::orthography::english_writing_system();
-        let morphology = crate::cognitive::linguistics::morphology::english::english_rules();
+        // The Language data — function words, verb transitivity, writing,
+        // morphology — arrived as PARAMETERS (the language-specific builders
+        // run at the caller, e.g. `english_from_wordnet`); nothing to build
+        // here.
 
         // `sense_to_id` is a BUILD-TIME index only: it keys the sense-level
         // relation folds above (opposition — Phase 4 — and the derivation /
         // pertainym / similar-sense / participle / exemplifies passes in
         // Phase 5b). Nothing reads a sense's numeric id after construction —
         // there is no forward-facing accessor — so it is intentionally NOT
-        // stored on `English`; the ~185k-entry `String`-keyed map is dropped
+        // stored on `Lexicon`; the ~185k-entry `String`-keyed map is dropped
         // here with the rest of the load transients. The codegen path
         // (`language::from_codegen`) never builds it at all.
         drop(sense_to_id);
@@ -833,7 +885,8 @@ impl English {
         // (§`sense_concept_index`).
         let sense_concept = SenseConceptIndex::build(sense_concept, sense_counter as usize);
         let concept_senses = concept_senses_index::build(&sense_concept, concept_count);
-        English {
+        Lexicon {
+            identity,
             // Transcode the owned concept build into the compact store ONCE; the
             // source `Vec<Concept>` is consumed and freed, only the archived form
             // survives (§`concept_store`).
@@ -1073,16 +1126,19 @@ impl English {
 /// constructor its decode leg assembles. Archived (`prx` + little-endian) only:
 /// the bundle serializes the packed/archived store representations verbatim.
 #[cfg(all(feature = "prx", target_endian = "little"))]
-impl English {
-    /// Assemble an `English` DIRECTLY from its ten already-validated stores —
+impl Lexicon {
+    /// Assemble a `Lexicon` DIRECTLY from its ten already-validated stores —
     /// the decode leg of the store bundle. No WordNet decode, no
     /// [`from_wordnet`](Self::from_wordnet), no owned intermediate maps: each
     /// store was validated by its own fail-closed entry
     /// (`from_untrusted_buf` for the six packed CSR stores, the `bytecheck`
     /// `from_validated_buf` pass for the four rich `rkyv` stores) before it
-    /// reaches here.
+    /// reaches here. The `identity` is NOT a bundled store — the frame carries
+    /// only language-neutral buffers; the loader that read the bundle knows
+    /// which language's bundle it read and says so here.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn from_stores(
+        identity: LanguageIdentity,
         concepts: ConceptStore,
         word_index: WordIndex,
         taxonomy: TaxonomyStore,
@@ -1111,6 +1167,7 @@ impl English {
             .unwrap_or(1)
             .max(1);
         Self {
+            identity,
             concepts,
             word_index,
             max_multiword_surface_words,
@@ -1179,8 +1236,8 @@ impl English {
 /// The `Derivation` relation kind (Fellbaum-Osherson-Clark 2009) as a
 /// [`ConceptRef`] — the typed handle `ComposedReasoner::reaches` (`crate::
 /// cognitive::linguistics::composed`) compares against to route a query to
-/// [`English::derivation_relates`]. Named directly via `relations_kind`
-/// (`pr4xis_runtime::ontology`), the same minting pattern [`subsumption_kind`]
+/// [`Lexicon::derivation_relates`]. Named directly via `relations_kind`
+/// (`pr4xis_runtime::ontology`), the same minting pattern [`subsumption_kind`](pr4xis_runtime::ontology::subsumption_kind)
 /// itself uses — not one of the ten canonical cross-ontology
 /// `RelationsConcept` types (those live in `formal::relations::ontology`), a
 /// WordNet-specific lexical-semantic relation kind instead.
@@ -1237,7 +1294,7 @@ pub fn is_exemplified_by_relation_kind() -> ConceptRef {
 /// compiled archive instead of re-parsing the giant.
 ///
 /// [usc]: crate::social::software::markup::xml::uslm::corpus::loaded
-pub fn english_load_owned() -> English {
+pub fn english_load_owned() -> Lexicon {
     let english = english_load_owned_inner();
     // Return the freed load transient to the OS. Building `English` materializes
     // a large, short-lived word→concept map that is transcoded into the packed
@@ -1274,7 +1331,7 @@ fn return_freed_pages() {}
 /// The load body — reads the compact `.prx` fast path, else parses the WN-LMF
 /// XML. Wrapped by [`english_load_owned`], which returns the freed load transient
 /// to the OS afterwards.
-fn english_load_owned_inner() -> English {
+fn english_load_owned_inner() -> Lexicon {
     use crate::applied::data_provisioning::registry::language_source;
     use crate::social::software::markup::xml::lmf::reader::read_wordnet;
 
@@ -1363,7 +1420,7 @@ fn english_load_owned_inner() -> English {
     let xml = std::fs::read_to_string(&src_path)
         .expect("english_load_owned(): WordNet XML not on disk — run `pr4xis update`");
     let wn = read_wordnet(&xml).expect("english_load_owned(): parse WordNet");
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 /// [`english_load_owned`] behind a process-wide `OnceLock`, for callers that want
@@ -1372,13 +1429,13 @@ fn english_load_owned_inner() -> English {
 /// the cache is a convenience, not a perf necessity. A consumer that needs an
 /// OWNED English — the [`ComposedReasoner`](crate::cognitive::linguistics::composed)
 /// the chat builds from a loaded corpus — calls [`english_load_owned`] directly.
-pub fn english_loaded() -> &'static English {
+pub fn english_loaded() -> &'static Lexicon {
     use std::sync::OnceLock;
-    static INSTANCE: OnceLock<English> = OnceLock::new();
+    static INSTANCE: OnceLock<Lexicon> = OnceLock::new();
     INSTANCE.get_or_init(english_load_owned)
 }
 
-/// `English` is `Sync` — required for the `OnceLock<English>` static above. Every
+/// `English` is `Sync` — required for the `OnceLock<Lexicon>` static above. Every
 /// field is `Sync` with NO interior mutability: the taxonomy reachability is a
 /// per-query breadth-first ascent over immutable edges (no `RefCell` memo), which
 /// is precisely what lets us drop the eager closure yet keep the process-wide
@@ -1386,16 +1443,16 @@ pub fn english_loaded() -> &'static English {
 /// (e.g. a memoizing closure) is reintroduced.
 const _: fn() = || {
     fn assert_sync<T: Sync>() {}
-    assert_sync::<English>();
+    assert_sync::<Lexicon>();
 };
 
-impl crate::cognitive::linguistics::language::Language for English {
+impl crate::cognitive::linguistics::language::Language for Lexicon {
     fn name(&self) -> &str {
-        "English"
+        self.identity.name
     }
 
     fn code(&self) -> &str {
-        "en"
+        self.identity.code
     }
 
     fn writing_system(&self) -> WritingSystem {
@@ -1466,13 +1523,20 @@ impl crate::cognitive::linguistics::language::Language for English {
         use crate::cognitive::linguistics::morphology::english::generation::{
             ing_form, is_past_participle_form_of, is_plural_form_of,
         };
-        use crate::cognitive::linguistics::morphology::lemmatizer::{
-            Language as MorphLanguage, lemmatize,
+        use crate::cognitive::linguistics::morphology::lemmatizer::lemmatize;
+        // The analysis runs only when this language WIRED a lemmatizer route
+        // (English does; a language whose inflection is answered by its own
+        // MorphologicalRules instead passes `None` and skips it honestly).
+        // The generation-direction checks below (`ing_form`, participle,
+        // plural) are keyed to the English route and are reached only through
+        // this gate.
+        let Some(morph_language) = self.identity.lemmatizer else {
+            return results;
         };
         let mut seen_gerund = hashbrown::HashSet::new();
         let mut seen_participle = hashbrown::HashSet::new();
         let mut seen_plural = hashbrown::HashSet::new();
-        for form in lemmatize(word, MorphLanguage::English) {
+        for form in lemmatize(word, morph_language) {
             let stem = form.written_rep;
             if stem == word {
                 continue;
@@ -1671,7 +1735,7 @@ mod inflection_index_tests {
     #[test]
     fn inflected_forms_index_to_lemma_concepts() {
         let wn = read_wordnet(INFLECTED_LMF).unwrap();
-        let en = English::from_wordnet(&wn);
+        let en = english_from_wordnet(&wn);
 
         // `run` (the lemma) and `ran` / `runs` / `running` (its forms)
         // all resolve to the same s-run concept.
@@ -1690,7 +1754,7 @@ mod inflection_index_tests {
     #[test]
     fn irregular_plural_forms_resolve() {
         let wn = read_wordnet(INFLECTED_LMF).unwrap();
-        let en = English::from_wordnet(&wn);
+        let en = english_from_wordnet(&wn);
         let child_ids = en.lookup("child");
         let children_ids = en.lookup("children");
         assert!(!child_ids.is_empty(), "child should resolve");
@@ -1706,7 +1770,7 @@ mod inflection_index_tests {
         // Inline LMF exercising derivation (sense-level),
         // pertainym (sense-level), and has_domain_topic (synset-
         // level) — three of the previously-unused relation types
-        // now loaded into English::relations.
+        // now loaded into Lexicon::relations.
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -1742,7 +1806,7 @@ mod inflection_index_tests {
   </Lexicon>
 </LexicalResource>"#;
         let wn = crate::social::software::markup::xml::lmf::reader::read_wordnet(LMF).expect("LMF");
-        let en = English::from_wordnet(&wn);
+        let en = english_from_wordnet(&wn);
 
         // Derivation: compensate ↔ compensation, both directions.
         assert!(
@@ -1782,7 +1846,7 @@ mod inflection_index_tests {
   </Lexicon>
 </LexicalResource>"#;
         let wn = read_wordnet(NO_FORMS_LMF).unwrap();
-        let en = English::from_wordnet(&wn);
+        let en = english_from_wordnet(&wn);
         let dog_ids = en.lookup("dog");
         assert!(!dog_ids.is_empty(), "lemma without forms still resolves");
     }
@@ -1874,8 +1938,8 @@ mod reachability_bridge_tests {
   </Lexicon>
 </LexicalResource>"#;
 
-    fn fixture() -> English {
-        English::from_wordnet(&read_wordnet(LMF).unwrap())
+    fn fixture() -> Lexicon {
+        english_from_wordnet(&read_wordnet(LMF).unwrap())
     }
 
     #[pr4xis::praxis_value(Verifiable)]

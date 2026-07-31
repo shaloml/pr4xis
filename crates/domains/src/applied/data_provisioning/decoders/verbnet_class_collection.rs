@@ -130,7 +130,7 @@ pub const WORDNET_CROSSWALK_PATH: &str = "_wordnet_crosswalk.tsv";
 /// mechanically converts it to the OEWN `Sense` id it corresponds to
 /// (`"oewn-cut__2.30.00.."`) — but `English`'s runtime `ConceptId`s are keyed
 /// by SYNSET, and the raw `Sense.id` string is a build-time-only local
-/// `English::from_wordnet` intentionally discards (see that function's own
+/// `english_from_wordnet` intentionally discards (see that function's own
 /// disposal comment) — no accessor from a Sense-id string to a `ConceptId`
 /// survives past construction, and `English`'s committed compact `.prx`
 /// never re-parses raw XML at normal runtime load (by design, to avoid the
@@ -152,7 +152,7 @@ mod regenerate {
     /// `classes`, by loading the raw registered WordNet source, building a
     /// fresh `English` from it, and resolving each crosswalked OEWN sense-id
     /// through its synset id (a one-time fold over
-    /// `WordNet.entries[].senses[]`, mirroring `English::from_wordnet`'s own
+    /// `WordNet.entries[].senses[]`, mirroring `english_from_wordnet`'s own
     /// Phase 2 loop) to `English::concept_by_synset`'s `ConceptId`.
     ///
     /// The crosswalk targets `ConceptId`'s numeric value, NOT the OEWN
@@ -175,7 +175,7 @@ mod regenerate {
         classes: &[crate::cognitive::linguistics::verbnet::ontology::VerbNetClass],
     ) -> String {
         use crate::applied::data_provisioning::registry::data_sources;
-        use crate::cognitive::linguistics::english::English;
+        use crate::cognitive::linguistics::english::{english_from_wordnet};
         use crate::cognitive::linguistics::verbnet::store::oewn_sense_id_for_sense_key;
         use crate::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
         use crate::social::software::markup::xml::lmf::reader::read_wordnet;
@@ -196,7 +196,7 @@ mod regenerate {
         let xml_path = workspace_root.join(entry.local_path());
         let xml = std::fs::read_to_string(&xml_path).expect("read WordNet XML");
         let wn = read_wordnet(&xml).expect("parse WordNet XML");
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
 
         let mut sense_id_to_synset: BTreeMap<String, String> = BTreeMap::new();
         for lex_entry in &wn.entries {

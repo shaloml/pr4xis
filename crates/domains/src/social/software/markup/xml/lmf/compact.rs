@@ -16,8 +16,8 @@
 //!    glosses, examples, frames, pronunciations, ILI codes, tags), deduplicated.
 //!
 //! [`encode`] drops dangling edges (endpoint id absent), the same ones
-//! `English::from_wordnet` drops, so the encoding is REASONING-EQUIVALENT: the
-//! materialized [`English`](crate::cognitive::linguistics::english::English) is
+//! `english_from_wordnet` drops, so the encoding is REASONING-EQUIVALENT: the
+//! materialized [`Lexicon`](crate::cognitive::linguistics::english::Lexicon) is
 //! identical (same `ConceptId`s, relations, word index); only a `Concept`'s
 //! original id becomes an index-derived synthetic id (`s{i}` / `k{g}` / `e{e}`),
 //! which the runtime never surfaces. It is not a byte-exact source round-trip.
@@ -158,7 +158,7 @@ impl DictBuilder {
 
 /// Encode a parsed [`WordNet`] into the compact integer-addressed core.
 /// Deterministic; equal inputs give equal bytes. Dangling edges (endpoint id
-/// not present) are dropped — the SAME drop `English::from_wordnet` performs —
+/// not present) are dropped — the SAME drop `english_from_wordnet` performs —
 /// so the materialized ontology is unchanged.
 pub fn encode(wn: &WordNet) -> CompactWordNet {
     let mut d = DictBuilder::default();
@@ -499,7 +499,7 @@ fn entry_id(e: usize) -> String {
 
 /// Decode back to a reasoning-equivalent [`WordNet`]: identical graph, glosses
 /// and word index, with index-derived synthetic ids in place of the original
-/// `oewn-…` strings. `English::from_wordnet` on the result is identical to
+/// `oewn-…` strings. `english_from_wordnet` on the result is identical to
 /// `from_wordnet` on the original (same `ConceptId`s, same relations) — the only
 /// difference is `Concept::original_id`, which the runtime addresses by integer.
 pub fn decode(c: &CompactWordNet) -> WordNet {

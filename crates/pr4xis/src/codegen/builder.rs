@@ -75,7 +75,7 @@ impl GenerateConfig {
     /// — e.g. English uses
     /// `"pr4xis_domains::cognitive::linguistics::english::English"` so
     /// the wasm crate's `language::from_codegen(&CODEGEN_DATA)` consumer
-    /// gets `CodegenData<English>` directly without a turbofish.
+    /// gets `CodegenData<Lexicon>` directly without a turbofish.
     pub fn with_marker(module_name: &str, entity_type: &str, entity_marker_path: &str) -> Self {
         Self {
             module_name: module_name.into(),

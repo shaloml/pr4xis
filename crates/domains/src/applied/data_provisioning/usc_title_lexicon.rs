@@ -41,7 +41,7 @@
 //! definitional lexicon rides
 //! ([`lexicon_runtime_ontology_from_lmf`](crate::cognitive::linguistics::english::bridge::lexicon_runtime_ontology_from_lmf))
 //! — `read_wordnet →
-//! English::from_wordnet → project_lexicon_archive → apply(english_functor) →
+//! english_from_wordnet → project_lexicon_archive → apply(english_functor) →
 //! materialize`. There is exactly one way a gloss becomes a chattable concept
 //! in this engine, and a derived lexicon has no business being the second one.
 //! The document is built as the typed WN-LMF ontology and serialized by WN-LMF's
@@ -435,7 +435,7 @@ mod tests {
     }
 
     /// Ids are unique across the whole document. WN-LMF ids key maps in
-    /// `English::from_wordnet`, so a collision would silently drop an entry
+    /// `english_from_wordnet`, so a collision would silently drop an entry
     /// rather than fail — worth gating even though the derivation makes it
     /// structurally impossible.
     #[pr4xis::praxis_value(Verifiable)]

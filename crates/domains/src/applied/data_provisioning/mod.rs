@@ -18,7 +18,7 @@
 //! The content-type polymorphism is the key extensibility axis: the fetch
 //! pipeline is uniform (download bytes, verify identity, write to disk),
 //! while the decoder chain is content-type-specific. The initial PR wires
-//! `XmlLmf` to the existing `xml_reader → lmf::reader → English::from_wordnet`
+//! `XmlLmf` to the existing `xml_reader → lmf::reader → english_from_wordnet`
 //! pipeline. Future PRs add `Pdf`, `Video`, `Audio`, etc. as new decoder
 //! chains without touching the fetch path.
 //!

@@ -8,7 +8,7 @@
 //!
 //! The initial PR wires only `XmlLmf` (for WordNet), which reuses the
 //! existing `xml_reader::read_xml → lmf::reader::read_wordnet` pipeline
-//! and can be composed with `English::from_wordnet` by callers that want
+//! and can be composed with `english_from_wordnet` by callers that want
 //! a fully-loaded English ontology.
 
 use super::ontology::ContentType;

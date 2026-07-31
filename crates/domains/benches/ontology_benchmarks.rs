@@ -207,11 +207,11 @@ fn bench_variants(c: &mut Criterion) {
 // ============================================================================
 
 fn bench_linguistics(c: &mut Criterion) {
-    use pr4xis_domains::cognitive::linguistics::english::English;
+    use pr4xis_domains::cognitive::linguistics::english::english_sample;
     use pr4xis_domains::cognitive::linguistics::lambek::{reduce, tokenize};
     use pr4xis_domains::cognitive::linguistics::language::Language;
 
-    let en = English::sample();
+    let en = english_sample();
 
     let mut group = c.benchmark_group("linguistics");
 
@@ -248,7 +248,7 @@ fn bench_linguistics(c: &mut Criterion) {
     });
 
     // English construction
-    group.bench_function("english_sample", |b| b.iter(English::sample));
+    group.bench_function("english_sample", |b| b.iter(english_sample));
 
     group.finish();
 }

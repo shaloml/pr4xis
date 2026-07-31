@@ -32,6 +32,8 @@ use alloc::{
 
 use super::ontology::ConceptNet;
 use crate::cognitive::linguistics::english::{ConceptId, LexicalReasoner};
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 /// Normalize a surface lemma into ConceptNet's own `/c/en/…` node-key
 /// convention: lowercase, with spaces and hyphens folded to `_` (verified
@@ -150,7 +152,7 @@ pub fn conceptnet_loaded() -> &'static ConceptNetStore {
 mod tests {
     use super::*;
     use crate::cognitive::linguistics::conceptnet::ontology::ConceptNetEdge;
-    use crate::cognitive::linguistics::english::English;
+    use crate::cognitive::linguistics::english::Lexicon;
     use crate::social::software::markup::xml::lmf::reader::read_wordnet;
 
     fn edge(rel: &str, a: &str, b: &str, w: f32) -> ConceptNetEdge {
@@ -171,7 +173,7 @@ mod tests {
         }
     }
 
-    fn fixture_reasoner() -> English {
+    fn fixture_reasoner() -> Lexicon {
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -183,7 +185,7 @@ mod tests {
     <Synset id="s-eat" ili="i3" partOfSpeech="v"><Definition>consume food</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
+        english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
     }
 
     #[pr4xis::praxis_value(Verifiable)]

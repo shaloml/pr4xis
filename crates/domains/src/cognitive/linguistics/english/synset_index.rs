@@ -2,7 +2,7 @@
 //!
 //! `English` maps every synset's original WN-LMF id string (e.g.
 //! `"oewn-02084071-n"`) to the dense [`ConceptId`] it was assigned at
-//! [`from_wordnet`](super::ontology::English::from_wordnet) time. Held naively as
+//! [`from_wordnet`](super::ontology::english_from_wordnet) time. Held naively as
 //! a `HashMap<String, ConceptId>` this is ~107k owned `String` keys; under `prx`
 //! on a little-endian target the map is transcoded ONCE, at load, into a single
 //! packed sorted-key dictionary and the HashMap is dropped.

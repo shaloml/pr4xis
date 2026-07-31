@@ -1,7 +1,7 @@
-//! The English STORE BUNDLE — the ten BUILT store buffers of a loaded
-//! [`English`], framed into one container, so a consumer can assemble the full
-//! `English` by per-store VALIDATION alone: no WordNet decode, no
-//! [`from_wordnet`](English::from_wordnet), no owned intermediate maps.
+//! The language STORE BUNDLE — the ten BUILT store buffers of a loaded
+//! [`Lexicon`], framed into one container, so a consumer can assemble the full
+//! `Lexicon` by per-store VALIDATION alone: no WordNet decode, no
+//! [`from_wordnet`](Lexicon::from_wordnet), no owned intermediate maps.
 //!
 //! # Why
 //!
@@ -70,7 +70,8 @@ use rkyv::util::AlignedVec;
 use super::concept_store::ConceptStore;
 use super::function_word_store::FunctionWordStore;
 use super::morphology_store::MorphologyStore;
-use super::ontology::English;
+use super::ontology::Lexicon;
+use crate::cognitive::linguistics::language::LanguageIdentity;
 use super::relation_store::RelationStore;
 use super::sense_concept_index::SenseConceptIndex;
 use super::synset_index::SynsetIndex;
@@ -81,7 +82,7 @@ use super::writing_system_store::WritingSystemStore;
 
 /// The bundle frame format version — bumped on any layout change so an old
 /// reader refuses a new bundle instead of guessing. Bumped 1 → 2 for the
-/// [`sense_concept`](English::sense_concept_store) frame (FIX-A: antonym /
+/// [`sense_concept`](Lexicon::sense_concept_store) frame (FIX-A: antonym /
 /// mereology reachability).
 ///
 /// v3 — the concept record gained `ili` (the CILI id): the archived
@@ -89,7 +90,7 @@ use super::writing_system_store::WritingSystemStore;
 /// cast through the new record shape.
 const STORE_BUNDLE_FORMAT_VERSION: u64 = 3;
 
-/// The ten store names, in the FIXED canonical frame order (the [`English`]
+/// The ten store names, in the FIXED canonical frame order (the [`Lexicon`]
 /// field order). The reader enforces this exact sequence — the bundle is a
 /// closed, deterministic layout, not a self-describing container.
 pub const STORE_NAMES: [&str; 10] = [
@@ -215,7 +216,7 @@ fn get_blob<'a>(buf: &'a [u8], pos: &mut usize) -> Result<&'a [u8], StoreBundleE
 /// One parsed store frame, borrowing the bundle buffer — the structural view
 /// [`store_bundle_frames`] exposes so a keystone test can compare a store's
 /// bytes with the reference build's, per store, without assembling an
-/// `English`.
+/// `Lexicon`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BundleFrame<'a> {
     /// The canonical store name (one of [`STORE_NAMES`]).
@@ -297,12 +298,12 @@ fn put_frame(out: &mut Vec<u8>, name: &str, cols: &[(usize, usize)], payload: &[
     put_blob(out, payload);
 }
 
-/// Serialize a loaded [`English`]'s ten BUILT store buffers into one framed
+/// Serialize a loaded [`Lexicon`]'s ten BUILT store buffers into one framed
 /// bundle (uncompressed — the emit leg gzips and the content pin is taken over
 /// THESE bytes, gzip-level-independent). The buffers are written verbatim, so
 /// the emitted bundle is BY CONSTRUCTION the store set `from_wordnet` built.
 #[must_use]
-pub fn encode_store_bundle(english: &English) -> Vec<u8> {
+pub fn encode_store_bundle(lexicon: &Lexicon) -> Vec<u8> {
     let mut out = Vec::new();
     put_varint(&mut out, STORE_BUNDLE_FORMAT_VERSION);
     put_varint(&mut out, STORE_NAMES.len() as u64);
@@ -310,51 +311,51 @@ pub fn encode_store_bundle(english: &English) -> Vec<u8> {
         &mut out,
         "concepts",
         &[],
-        english.concepts_store().as_bytes(),
+        lexicon.concepts_store().as_bytes(),
     );
-    put_frame(&mut out, "word_index", &[], english.word_index.as_bytes());
+    put_frame(&mut out, "word_index", &[], lexicon.word_index.as_bytes());
     put_frame(
         &mut out,
         "taxonomy",
-        &english.taxonomy_store().col_layout(),
-        english.taxonomy_store().as_bytes(),
+        &lexicon.taxonomy_store().col_layout(),
+        lexicon.taxonomy_store().as_bytes(),
     );
     put_frame(
         &mut out,
         "relations",
-        &english.relations_store().col_layout(),
-        english.relations_store().as_bytes(),
+        &lexicon.relations_store().col_layout(),
+        lexicon.relations_store().as_bytes(),
     );
     put_frame(
         &mut out,
         "synset_index",
         &[],
-        english.synset_index_store().as_bytes(),
+        lexicon.synset_index_store().as_bytes(),
     );
     put_frame(
         &mut out,
         "sense_concept",
-        &english.sense_concept_store().col_layout(),
-        english.sense_concept_store().as_bytes(),
+        &lexicon.sense_concept_store().col_layout(),
+        lexicon.sense_concept_store().as_bytes(),
     );
     put_frame(
         &mut out,
         "function_words",
         &[],
-        english.function_words_store().as_bytes(),
+        lexicon.function_words_store().as_bytes(),
     );
     put_frame(
         &mut out,
         "verb_transitivity",
         &[],
-        english.verb_transitivity_store().as_bytes(),
+        lexicon.verb_transitivity_store().as_bytes(),
     );
-    put_frame(&mut out, "writing", &[], english.writing_store().as_bytes());
+    put_frame(&mut out, "writing", &[], lexicon.writing_store().as_bytes());
     put_frame(
         &mut out,
         "morphology",
         &[],
-        english.morphology_store().as_bytes(),
+        lexicon.morphology_store().as_bytes(),
     );
     out
 }
@@ -391,17 +392,24 @@ fn cols_usize(
         .collect()
 }
 
-/// Assemble a full [`English`] from a framed store bundle — the load leg.
+/// Assemble a full [`Lexicon`] from a framed store bundle — the load leg.
 ///
 /// Splits the frames ([`store_bundle_frames`]), then per store runs its own
 /// fail-closed validating entry — `from_untrusted_buf` for the six packed CSR
 /// stores (the sealed PackedCsr byte entry), the `bytecheck`
 /// `from_validated_buf` pass for the four rich `rkyv` stores — and assembles
-/// the `English` directly (`English::from_stores`). NO WordNet decode, NO
+/// the `Lexicon` directly (`Lexicon::from_stores`). NO WordNet decode, NO
 /// `from_wordnet`, NO owned intermediate maps: the peak transient is the
 /// bundle bytes plus the per-store buffer copies (≈ the resident cost), not
 /// the former +348 MiB owned-map build.
-pub fn decode_store_bundle(bytes: &[u8]) -> Result<English, StoreBundleError> {
+/// The `identity` names WHICH language's bundle the caller read — it is not
+/// (and must not be) part of the frame: the bundle bytes stay language-neutral
+/// and byte-identical, and the loader that resolved the bundle's registry
+/// source supplies the identity.
+pub fn decode_store_bundle(
+    bytes: &[u8],
+    identity: LanguageIdentity,
+) -> Result<Lexicon, StoreBundleError> {
     let frames = store_bundle_frames(bytes)?;
     // Indexed by the canonical order `store_bundle_frames` enforced.
     let f = |i: usize| -> &BundleFrame<'_> { &frames[i] };
@@ -447,7 +455,8 @@ pub fn decode_store_bundle(bytes: &[u8]) -> Result<English, StoreBundleError> {
     let morphology = MorphologyStore::from_validated_buf(aligned(f(9).payload))
         .map_err(rich_err("morphology"))?;
 
-    Ok(English::from_stores(
+    Ok(Lexicon::from_stores(
+        identity,
         concepts,
         word_index,
         taxonomy,
@@ -464,11 +473,13 @@ pub fn decode_store_bundle(bytes: &[u8]) -> Result<English, StoreBundleError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cognitive::linguistics::english::english_sample;
+    use crate::cognitive::linguistics::language::english_identity;
 
     /// A sample-corpus bundle round-trips: encode → decode assembles an
-    /// `English` that answers identically (lookup / is-a / transitivity /
+    /// `Lexicon` that answers identically (lookup / is-a / transitivity /
     /// function words / morphology / writing), and RE-ENCODING the decoded
-    /// `English` reproduces the bundle BYTE-FOR-BYTE — the per-store
+    /// `Lexicon` reproduces the bundle BYTE-FOR-BYTE — the per-store
     /// byte-identity keystone at unit scale (the corpus-scale twin lives in
     /// `praxis-corpus-tests`).
     #[pr4xis::praxis_value(Verifiable, Deterministic)]
@@ -476,9 +487,9 @@ mod tests {
     fn bundle_round_trips_the_sample_english_byte_identically() {
         use crate::cognitive::linguistics::language::Language;
 
-        let reference = English::sample();
+        let reference = english_sample();
         let bundle = encode_store_bundle(&reference);
-        let loaded = decode_store_bundle(&bundle).expect("the fresh bundle decodes");
+        let loaded = decode_store_bundle(&bundle, english_identity()).expect("the fresh bundle decodes");
 
         // Per-store byte identity: re-encoding the decoded English writes the
         // SAME ten buffers (each store's bytes were carried verbatim).
@@ -516,12 +527,12 @@ mod tests {
         );
     }
 
-    /// Determinism: two independent encodes of the same `English` are
+    /// Determinism: two independent encodes of the same `Lexicon` are
     /// byte-identical (the pin + re-emit-equality strategy's precondition).
     #[pr4xis::praxis_value(Deterministic)]
     #[test]
     fn encode_is_deterministic() {
-        let english = English::sample();
+        let english = english_sample();
         assert_eq!(encode_store_bundle(&english), encode_store_bundle(&english));
     }
 
@@ -534,13 +545,13 @@ mod tests {
     #[pr4xis::praxis_value(Honest)]
     #[test]
     fn mutated_bundle_never_panics_and_is_refused_or_still_valid() {
-        let bundle = encode_store_bundle(&English::sample());
+        let bundle = encode_store_bundle(&english_sample());
         // Every byte for the small sample bundle — total, not sampled.
         for i in 0..bundle.len() {
             let mut bad = bundle.clone();
             bad[i] ^= 0x01;
             let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                decode_store_bundle(&bad).map(|_| ())
+                decode_store_bundle(&bad, english_identity()).map(|_| ())
             }));
             match res {
                 Ok(_) => {} // Err (refused) or Ok (mutation landed in a
@@ -556,10 +567,10 @@ mod tests {
     #[pr4xis::praxis_value(Honest)]
     #[test]
     fn truncated_or_padded_bundles_are_refused() {
-        let bundle = encode_store_bundle(&English::sample());
+        let bundle = encode_store_bundle(&english_sample());
         for cut in [0, 1, bundle.len() / 2, bundle.len() - 1] {
             assert!(
-                decode_store_bundle(&bundle[..cut]).is_err(),
+                decode_store_bundle(&bundle[..cut], english_identity()).is_err(),
                 "a bundle truncated to {cut} bytes must be refused"
             );
         }
@@ -567,7 +578,7 @@ mod tests {
         padded.push(0);
         assert!(
             matches!(
-                decode_store_bundle(&padded),
+                decode_store_bundle(&padded, english_identity()),
                 Err(StoreBundleError::Malformed(_))
             ),
             "trailing bytes must be refused"
@@ -578,7 +589,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn frames_carry_the_canonical_store_names_in_order() {
-        let bundle = encode_store_bundle(&English::sample());
+        let bundle = encode_store_bundle(&english_sample());
         let frames = store_bundle_frames(&bundle).expect("the fresh bundle splits");
         let names: Vec<&str> = frames.iter().map(|f| f.name).collect();
         assert_eq!(names, STORE_NAMES);

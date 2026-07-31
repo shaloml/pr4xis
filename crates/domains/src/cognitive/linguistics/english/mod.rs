@@ -13,7 +13,7 @@ pub mod word_index;
 pub mod word_sense;
 pub mod writing_system_store;
 
-/// The WordNet → `.prx` runtime bridge — projects the loaded [`English`] struct
+/// The WordNet → `.prx` runtime bridge — projects the loaded [`Lexicon`] struct
 /// into a content-addressed [`Archive`](pr4xis_runtime::archive::Archive) and
 /// relabels it into the praxis schema with a projection carried as data. Needs
 /// `std` (it drives the `pr4xis-runtime` `apply` / `materialize` engine, as
@@ -33,8 +33,9 @@ pub mod store_bundle;
 pub use concept_senses_index::ConceptSensesIndex;
 pub use concept_store::{ConceptStore, ConceptStrs, ConceptView, DefinitionSources};
 pub use ontology::{
-    Concept, ConceptId, ENGLISH_WORDNET_SOURCE, English, SenseId, WordnetRelations,
-    derivation_relation_kind, domain_topic_relation_kind, english_load_owned, english_loaded,
+    Concept, ConceptId, ENGLISH_WORDNET_SOURCE, Lexicon, SenseId, WordnetRelations,
+    derivation_relation_kind, domain_topic_relation_kind, english_from_wordnet,
+    english_load_owned, english_loaded, english_sample, english_sample_static,
     exemplifies_relation_kind, has_domain_topic_relation_kind, is_exemplified_by_relation_kind,
     pertainym_relation_kind,
 };

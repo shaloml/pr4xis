@@ -105,7 +105,7 @@ pub struct MereologyPartsAgreeWithLoadedMeronymyAndCounting;
 
 impl Axiom for MereologyPartsAgreeWithLoadedMeronymyAndCounting {
     fn verify(&self) -> pr4xis::logic::proof::Verdict {
-        use crate::cognitive::linguistics::english::English;
+        use crate::cognitive::linguistics::english::english_from_wordnet;
         use pr4xis::logic::proof::{SimpleCounterexample, SimpleProof};
 
         // WordNet's own illustrative example (wordnet/ontology.rs Meronym
@@ -135,7 +135,7 @@ impl Axiom for MereologyPartsAgreeWithLoadedMeronymyAndCounting {
         let Ok(wn) = crate::social::software::markup::xml::lmf::reader::read_wordnet(xml) else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english = English::from_wordnet(&wn);
+        let english = english_from_wordnet(&wn);
 
         let Some(&car_id) = english.lookup("car").first() else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
@@ -180,7 +180,7 @@ impl Axiom for MereologyPartsAgreeWithLoadedMeronymyAndCounting {
         let Ok(wn2) = crate::social::software::markup::xml::lmf::reader::read_wordnet(xml2) else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };
-        let english2 = English::from_wordnet(&wn2);
+        let english2 = english_from_wordnet(&wn2);
         let Some(&bicycle_id) = english2.lookup("bicycle").first() else {
             return Err(Box::new(SimpleCounterexample::new(self.meta())));
         };

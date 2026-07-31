@@ -57,7 +57,7 @@
 //! - Statute projection ⊥ structural complement = XSD ontology
 //! - etc.
 //!
-//! Chat traverses lens + adjunction together (`&English` +
+//! Chat traverses lens + adjunction together (`&Lexicon` +
 //! `&UsCode`) — adjoint plus complement.
 //!
 //! # Categorical foundation

@@ -53,6 +53,8 @@ use alloc::{
 use super::ontology::PropBank;
 use crate::cognitive::linguistics::english::{ConceptId, LexicalReasoner};
 use crate::social::software::markup::xml::lmf::LmfPos;
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 /// Normalize a surface lemma for lookup: lowercase, spaces and hyphens
 /// folded to `_`. Mirrors
@@ -189,7 +191,7 @@ pub fn propbank_loaded() -> &'static PropBankStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cognitive::linguistics::english::English;
+    use crate::cognitive::linguistics::english::Lexicon;
     use crate::cognitive::linguistics::propbank::ontology::{
         PropBank, PropBankFrameset, PropBankPredicate, Roleset, RolesetAlias,
     };
@@ -254,7 +256,7 @@ mod tests {
     /// (verb) is an unrelated third, `bank`/`bank_up` (both verb) are the
     /// same-POS `bank.01` co-members, and `widget` (noun) is a concept
     /// PropBank never mentions at all — the genuine "no coverage" witness.
-    fn fixture_reasoner() -> English {
+    fn fixture_reasoner() -> Lexicon {
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -272,7 +274,7 @@ mod tests {
     <Synset id="s-widget-n" ili="i7" partOfSpeech="n"><Definition>a small manufactured item</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
+        english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
     }
 
     #[pr4xis::praxis_value(Verifiable)]

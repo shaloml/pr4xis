@@ -28,7 +28,7 @@
 //!
 //! ## Related Praxis ontologies
 //!
-//! - `pr4xis_domains::cognitive::linguistics::english::English` — XSD
+//! - `pr4xis_domains::cognitive::linguistics::english::Lexicon` — XSD
 //!   names project through English (Mac Lane §I.3, functor). See
 //!   `formal::meta::xsd::english_projection` (M4.ε.5.a.3, queued).
 

@@ -8,7 +8,7 @@ fn main() {
 
     // ---------- English / WordNet (the STORE BUNDLE `.stores.gz`, baked in) --
     // Emit the COMPLETE WordNet ontology as the nine BUILT store buffers —
-    // build.rs runs `English::from_wordnet` ONCE, natively, over the succinct
+    // build.rs runs `english_from_wordnet` ONCE, natively, over the succinct
     // decode (`emit_english_store_bundle_gz`), frames the buffers, gzips — and
     // bake the bundle into the wasm via `include_bytes!`. The runtime gunzips
     // and loads it through the fail-closed store-bundle content gate

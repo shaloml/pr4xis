@@ -2,14 +2,14 @@
 //! `praxis.toml` with a `[structural."<name>@<version>"]` block in
 //! `praxis.lock`.
 //!
-//! Mirrors the [`English::from_wordnet`][english] pattern from
+//! Mirrors the [`english_from_wordnet`][english] pattern from
 //! `cognitive::linguistics::english`: a typed runtime struct constructed
 //! by reading the loaded lock data once and caching the result behind a
 //! `OnceLock`. Each registered statute exposes a thin
 //! `pub fn statute() -> &'static Statute` accessor (see
 //! `sox_1514a/mod.rs` for the canonical example).
 //!
-//! [english]: crate::cognitive::linguistics::english::English::from_wordnet
+//! [english]: crate::cognitive::linguistics::english::english_from_wordnet
 //!
 //! The Statute holds a `Vec<LegalTerm>` (each term is fully typed
 //! against `social::judicial::ontology` — `Identifier` CURIE id,

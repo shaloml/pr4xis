@@ -241,7 +241,7 @@ use pr4xis_runtime::archive::Archive;
 use pr4xis_runtime::definition::{Definition, EdgeTarget};
 use pr4xis_runtime::grounding::LinkError;
 
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::Lexicon;
 use crate::cognitive::linguistics::english::LexicalReasoner;
 use crate::cognitive::linguistics::english::bridge::{ENGLISH_ONTOLOGY, form_atom};
 use crate::cognitive::linguistics::lambek::montague::{self, Sem};
@@ -253,7 +253,7 @@ use crate::cognitive::linguistics::lambek::supertag_costs::{
 use crate::cognitive::linguistics::lambek::tokenize;
 use crate::cognitive::linguistics::lambek::types::LambekType;
 use crate::cognitive::linguistics::lambek::types::svo;
-use crate::cognitive::linguistics::lemon::lexicon::Lexicon;
+use crate::cognitive::linguistics::lemon::lexicon::Lexicon as LemonLexicon;
 use crate::cognitive::linguistics::lemon::mint::mint;
 use crate::cognitive::linguistics::morphology::lemmatizer::{self, Language as MorphLanguage};
 use crate::cognitive::linguistics::verbnet::ontology::VerbNet;
@@ -261,6 +261,8 @@ use crate::social::software::markup::xml::uslm::UsCodeRef;
 use crate::social::software::markup::xml::uslm::corpus::title_number_of_urn;
 
 use super::term_extractor::extract_lemmas;
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_sample};
 
 /// One written-form `denotes` pointer: the surface `word` that occurred and the
 /// [`Grounded`](EdgeTarget::Grounded) edge into its `ontolex:Form` atom in
@@ -280,7 +282,7 @@ pub struct DenotesPointer {
 ///
 /// A word English does not know is left UNGROUNDED (no pointer) — the floor only
 /// asserts forms that actually exist in the lexicon, never invents a target.
-pub fn denotes_pointers(text: &str, english: &English) -> Vec<DenotesPointer> {
+pub fn denotes_pointers(text: &str, english: &Lexicon) -> Vec<DenotesPointer> {
     extract_lemmas(text)
         .into_iter()
         // Only a written form English actually knows is grounded — the floor
@@ -308,7 +310,7 @@ pub fn denotes_pointers(text: &str, english: &English) -> Vec<DenotesPointer> {
 /// `AtomResolver`. English is confined to THIS lens — `ground` itself is
 /// source-agnostic, and `cites` / `defines` are other lenses of the same shape.
 pub fn denotes_lens(
-    english: &English,
+    english: &Lexicon,
 ) -> impl Fn(&Definition) -> Result<Vec<(String, EdgeTarget)>, LinkError> + '_ {
     // The written-form floor never fails closed: a word English does not know is a
     // legitimate no-op (the floor only grounds forms that exist), not an
@@ -566,7 +568,7 @@ const DEFINES_MAX_CHART_WIDTH: usize = 512;
 /// [`denotes_pointers`]/[`cites_pointers`] already establish.
 pub fn defines_pointers(
     text: &str,
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     verbnet: &VerbNet,
     mint_domain: &OntologyName,
@@ -617,7 +619,7 @@ pub fn defines_pointers(
 /// `defines_pointers` call) rather than reconstructed on every span.
 fn defines_pointers_single_span(
     text: &str,
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     verbnet: &VerbNet,
     mint_domain: &OntologyName,
@@ -745,7 +747,7 @@ fn defines_pointers_single_span(
 fn definitional_pointers(
     clause: &[TypedToken],
     provision_text: &str,
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     verbnet: &VerbNet,
     mint_domain: &OntologyName,
@@ -860,7 +862,7 @@ fn definiendum_targets(
     terms: Vec<String>,
     exhaustiveness: DefinitionExhaustiveness,
     provision_text: &str,
-    lang: &English,
+    lang: &Lexicon,
     mint_domain: &OntologyName,
 ) -> Vec<DefinesPointer> {
     terms
@@ -893,7 +895,7 @@ fn definiendum_targets(
             // minted concept's gloss — the same "raw prose as gloss"
             // convention `ConceptView::Loaded` already reads off a loaded
             // node's own `lexical`.
-            let mut throwaway_lexicon = Lexicon::new("en");
+            let mut throwaway_lexicon = LemonLexicon::new("en");
             let (minted, _onto) = mint(
                 &mut throwaway_lexicon,
                 mint_domain.clone(),
@@ -919,7 +921,7 @@ fn definiendum_targets(
 /// `.notes/chat-fix-c-build-state.md`): EXACT case ∪ every DE-INFLECTED
 /// candidate ([`lemmatizer::lemmatize`]) tried FIRST; only when that whole
 /// tier is empty, the CASE-FOLDED fallback
-/// ([`English::lookup_case_folded`], the loaded Unicode simple case-folding
+/// ([`Lexicon::lookup_case_folded`], the loaded Unicode simple case-folding
 /// table — never `str::to_lowercase`) over the SAME raw-∪-lemmatized
 /// candidate set, recovering a capitalized WordNet lemma the tokenizer's own
 /// lowercasing hides ("Indian" — the defines-lens gap backlog's G7).
@@ -935,7 +937,7 @@ fn definiendum_targets(
 /// tribe" is still not a WordNet compound headword), so applying this same
 /// tier there would not change either of that function's own honest-
 /// baseline test outcomes.
-fn is_known_written_form(lang: &English, word: &str) -> bool {
+fn is_known_written_form(lang: &Lexicon, word: &str) -> bool {
     if !lang.lookup(word).is_empty() {
         return true;
     }
@@ -1142,7 +1144,7 @@ fn past_participle_form_class() -> Option<&'static str> {
 /// Reference-Model class the morphology attached
 /// ([`past_participle_form_class`]); this function only decides WHICH
 /// scoped category that class projects to for this lens.
-fn participle_alternatives(tokens: &[TypedToken], lang: &English) -> Vec<Vec<LambekType>> {
+fn participle_alternatives(tokens: &[TypedToken], lang: &Lexicon) -> Vec<Vec<LambekType>> {
     use crate::cognitive::linguistics::language::Language;
     let Some(class) = past_participle_form_class() else {
         return alloc::vec![Vec::new(); tokens.len()];
@@ -1213,7 +1215,7 @@ fn participle_alternatives(tokens: &[TypedToken], lang: &English) -> Vec<Vec<Lam
 /// doc for the full mechanism; passed straight through to every
 /// `defines_pointers` call this lens makes.
 pub fn defines_lens<'a>(
-    lang: &'a English,
+    lang: &'a Lexicon,
     reasoner: &'a dyn LexicalReasoner,
     verbnet: &'a VerbNet,
     shadowed_prose: &'a BTreeMap<String, String>,
@@ -1375,7 +1377,7 @@ fn renvoi_predicate_start(tokens: &[TypedToken]) -> Option<usize> {
 ///    subsection, a separate, unaddressed capability.
 pub fn renvoi_pointers(
     text: &str,
-    lang: &English,
+    lang: &Lexicon,
     refs: &[UsCodeRef],
     own_names: &BTreeSet<String>,
     peers: &BTreeMap<String, Archive>,
@@ -1421,7 +1423,7 @@ pub fn renvoi_pointers(
 /// carries no renvoi predicate at all, is a legitimate no-op
 /// (`Ok(vec![])`) — the overwhelming majority of provisions.
 pub fn renvoi_lens<'a>(
-    lang: &'a English,
+    lang: &'a Lexicon,
     refs_by_urn: &'a BTreeMap<String, Vec<UsCodeRef>>,
     own_names: &'a BTreeSet<String>,
     peers: &'a BTreeMap<String, Archive>,
@@ -1552,7 +1554,7 @@ mod tests {
     fn grounds_only_the_content_words_english_knows() {
         // "a dog is an animal" — content words dog, animal (a/is/an are stopwords);
         // both are sample written forms, so both ground.
-        let english = English::sample();
+        let english = english_sample();
         let pointers = denotes_pointers("a dog is an animal", &english);
         let words: Vec<&str> = pointers.iter().map(|p| p.word.as_str()).collect();
         assert!(
@@ -1570,7 +1572,7 @@ mod tests {
     #[test]
     fn an_unknown_word_is_left_ungrounded() {
         // "dog" grounds; "xyzzy" is not a written form English knows → no pointer.
-        let english = English::sample();
+        let english = english_sample();
         let pointers = denotes_pointers("dog xyzzy", &english);
         assert_eq!(pointers.len(), 1);
         assert_eq!(pointers[0].word, "dog");
@@ -1583,7 +1585,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_produced_pointer_resolves_to_a_form_atom() {
-        let english = English::sample();
+        let english = english_sample();
         let archive = project_archive_with_forms(&english);
         let english_root = archive.root().unwrap();
 
@@ -1624,7 +1626,7 @@ mod tests {
         use pr4xis_runtime::definition::Definition;
         use pr4xis_runtime::grounding::ground;
 
-        let english = English::sample();
+        let english = english_sample();
 
         // A content archive — e.g. a statute provision node carrying prose. (The
         // USC bridge produces exactly such Definitions; here a bare one isolates

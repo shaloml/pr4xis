@@ -52,7 +52,7 @@ use std::rc::Rc;
 
 use pr4xis::ontology::meta::OntologyName;
 use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
-use pr4xis_domains::cognitive::linguistics::english::English;
+use pr4xis_domains::cognitive::linguistics::english::Lexicon;
 use pr4xis_domains::cognitive::linguistics::english::english_load_owned;
 use pr4xis_runtime::archive::Archive;
 use pr4xis_runtime::definition::{Definition, EdgeTarget};
@@ -226,12 +226,12 @@ fn main() {
         );
         return;
     };
-    // The `ComposedReasoner` now BORROWS a `&'static English` (single-substrate-
+    // The `ComposedReasoner` now BORROWS a `&'static Lexicon` (single-substrate-
     // instance ownership). This measurement harness is a one-shot process, so the
     // one English we just loaded is promoted to `'static` in place — the reasoner
     // references it rather than owning a second ~73 MiB copy (which is the very
     // saving this profile demonstrates).
-    let english: &'static English = Box::leak(Box::new(english));
+    let english: &'static Lexicon = Box::leak(Box::new(english));
     let after_english = read_memory();
     report(
         &format!(
@@ -299,7 +299,7 @@ fn main() {
     let control = compose(false);
     let after_control = read_memory();
     report("6a. control reasoner", after_control, before_control);
-    let control_index_entries = control.english_atom_count().value;
+    let control_index_entries = control.substrate_atom_count().value;
     drop(control);
 
     // WITH (6b): the menagerie carrying the declared into-English functor, built
@@ -325,7 +325,7 @@ fn main() {
             .loaded()
             .iter()
             .any(|o| o.id().as_str() == "english_wordnet"),
-        into_english.english_atom_count().value,
+        into_english.substrate_atom_count().value,
         control_index_entries,
     );
 

@@ -31,6 +31,8 @@ use alloc::{
 use super::ontology::FrameNet;
 use crate::cognitive::linguistics::english::{ConceptId, LexicalReasoner};
 use crate::social::software::markup::xml::lmf::LmfPos;
+#[cfg(test)]
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 
 /// Normalize a surface lemma for lookup: lowercase, spaces and hyphens
 /// folded to `_`. Mirrors
@@ -177,7 +179,7 @@ pub fn framenet_loaded() -> &'static FrameNetStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cognitive::linguistics::english::English;
+    use crate::cognitive::linguistics::english::Lexicon;
     use crate::cognitive::linguistics::framenet::ontology::{
         FrameNetLexicalUnit, FrameNetRelation,
     };
@@ -199,7 +201,7 @@ mod tests {
         }
     }
 
-    fn fixture_reasoner() -> English {
+    fn fixture_reasoner() -> Lexicon {
         const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -213,7 +215,7 @@ mod tests {
     <Synset id="s-run-n" ili="i4" partOfSpeech="n"><Definition>an act of running</Definition></Synset>
   </Lexicon>
 </LexicalResource>"#;
-        English::from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
+        english_from_wordnet(&read_wordnet(LMF).expect("LMF parses"))
     }
 
     fn fixture_framenet_same_frame() -> FrameNetStore {

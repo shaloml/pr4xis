@@ -20,7 +20,7 @@
 //! reasons over via `&dyn LexicalReasoner`).
 
 use pr4xis::category::NonEmpty;
-use pr4xis_domains::cognitive::linguistics::english::{English, LexicalReasoner};
+use pr4xis_domains::cognitive::linguistics::english::{Lexicon, LexicalReasoner};
 use pr4xis_domains::cognitive::linguistics::language::Language;
 use pr4xis_domains::cognitive::linguistics::lexicon::pos::Polarity;
 use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{
@@ -74,7 +74,7 @@ impl ChatSession {
     /// changes nothing about single-turn behavior).
     pub fn ask(
         &mut self,
-        lang: &English,
+        lang: &Lexicon,
         reasoner: &dyn LexicalReasoner,
         input: &str,
     ) -> ProcessResult {
@@ -106,7 +106,7 @@ impl ChatSession {
     /// free-text catch-all is deliberately NOT invented here).
     fn resume(
         &mut self,
-        lang: &English,
+        lang: &Lexicon,
         reasoner: &dyn LexicalReasoner,
         pending: PendingRule,
         input: &str,

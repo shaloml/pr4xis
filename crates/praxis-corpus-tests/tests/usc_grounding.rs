@@ -18,7 +18,7 @@ use pr4xis::ontology::Axiom;
 use pr4xis::ontology::meta::OntologyName;
 use pr4xis_domains::applied::data_provisioning::registry::data_sources;
 use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
-use pr4xis_domains::cognitive::linguistics::english::English;
+
 use pr4xis_domains::cognitive::linguistics::english::LexicalReasoner;
 use pr4xis_domains::cognitive::linguistics::english::bridge::{
     ENGLISH_ONTOLOGY, FORM_KIND, project_archive_with_forms,
@@ -38,6 +38,7 @@ use pr4xis_runtime::definition::EdgeTarget;
 use pr4xis_runtime::grounding::{AtomResolver, ConnectedOntologies, ConnectedOntology, ground};
 use pr4xis_runtime::ontology::relations_kind;
 use praxis_corpus_tests::{require, workspace_root};
+use pr4xis_domains::cognitive::linguistics::english::{english_sample_static};
 
 /// Load the first provisioned USC title as a `UsCode`, or `None` on a fresh
 /// checkout — callers route the `None` through [`require`] to HARD-FAIL (tests
@@ -370,9 +371,9 @@ fn without_the_legal_sources_peer_the_type_link_is_fail_closed() {
     // with no LegalSources peer there is nothing to mint the type edge against, so
     // the section carries no cross-ontology typing (never a silent wrong bind).
     let mut set = vec![Rc::new(usc_onto)];
-    pr4xis_domains::formal::meta::grounding::ground_loaded_set(&mut set, English::sample_static())
+    pr4xis_domains::formal::meta::grounding::ground_loaded_set(&mut set, english_sample_static())
         .expect("USC-alone grounding defers cleanly (no LegalSources peer, no loud fault)");
-    let composed = ComposedReasoner::new(English::sample_static(), set);
+    let composed = ComposedReasoner::new(english_sample_static(), set);
 
     // With LegalSources absent, 'statute'/'law' do not resolve to any concept —
     // there is nothing for the section to be tied to, so the question abstains

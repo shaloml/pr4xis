@@ -4,7 +4,7 @@
 //!
 //! `English` historically owned these as ~27 separate `HashMap`s. Every one of
 //! them is keyed by a *dense* id assigned at
-//! [`from_wordnet`](super::ontology::English::from_wordnet) time — a
+//! [`from_wordnet`](super::ontology::english_from_wordnet) time — a
 //! [`SenseId`](super::ontology::SenseId) or a [`ConceptId`],
 //! both the same `repr(transparent)` single-`u64` [`Reference<4>`](crate::formal::information::ontology::Reference).
 //! So the whole family is ONE instance of the shared

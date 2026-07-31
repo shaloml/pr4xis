@@ -31,7 +31,7 @@
 use pr4xis::logic::proof::{SimpleCounterexample, SimpleProof};
 use pr4xis::ontology::Axiom;
 use pr4xis::ontology::meta::OntologyName;
-use pr4xis_domains::cognitive::linguistics::english::{ConceptId, English, LexicalReasoner};
+use pr4xis_domains::cognitive::linguistics::english::{ConceptId, Lexicon, LexicalReasoner, english_sample_static};
 /// Re-export the realization frame-generator the probe questions are realized
 /// with, so downstream drivers (the corpus lane) build it identically.
 pub use pr4xis_domains::cognitive::linguistics::pragmatics::realize::Frames;
@@ -548,7 +548,7 @@ pub fn check(result: &ProcessResult, expected: &Expected) -> Verdict {
 
 /// Run one probe end-to-end and check it. `lang` is the linguistic substrate
 /// (tokenize / parse), `reasoner` the lexical-reasoning surface.
-pub fn run_case(lang: &English, reasoner: &dyn LexicalReasoner, case: &ProbeCase) -> Verdict {
+pub fn run_case(lang: &Lexicon, reasoner: &dyn LexicalReasoner, case: &ProbeCase) -> Verdict {
     let result = process_with_reasoner(lang, reasoner, &case.question);
     check(&result, &case.expected)
 }
@@ -600,7 +600,7 @@ impl FailureBreakdown {
 /// failure breakdown — the shared driver for both the witness axiom and the
 /// corpus `#[test]`.
 pub fn evaluate(
-    lang: &English,
+    lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
     frames: &Frames,
     budget: SampleBudget,
@@ -643,7 +643,7 @@ pub fn evaluate(
 /// `FailureBreakdown`s) reproduces the serial scan's exact example list as
 /// well as its exact per-class counts.
 pub fn evaluate_parallel<R: LexicalReasoner>(
-    lang: &English,
+    lang: &Lexicon,
     build_reasoner: impl Fn() -> R + Sync + Send,
     frames: &Frames,
     budget: SampleBudget,
@@ -690,7 +690,7 @@ pub fn evaluate_parallel<R: LexicalReasoner>(
 /// `&'a ProbeCase` output lifetime elides against `chunk: &'a [ProbeCase]`
 /// the way closures cannot reliably infer on their own.
 fn run_chunk<'a, R: LexicalReasoner>(
-    lang: &English,
+    lang: &Lexicon,
     build_reasoner: &(impl Fn() -> R + Sync),
     chunk: &'a [ProbeCase],
 ) -> Vec<(&'a ProbeCase, String)> {
@@ -723,7 +723,7 @@ pub struct ChatFaithfullyRealizesTheOntology;
 
 impl Axiom for ChatFaithfullyRealizesTheOntology {
     fn verify(&self) -> pr4xis::logic::proof::Verdict {
-        let english = English::sample_static();
+        let english = english_sample_static();
         let frames = Frames::from_realization();
         // The witness graph IS the sample English substrate — the reasoner and
         // the linguistic substrate coincide (the embedded-only case).
@@ -788,7 +788,7 @@ impl Axiom for ChatFaithfullyRealizesTheLoadedLexicons {
         use pr4xis_domains::applied::data_provisioning::lexicon_provenance::lexicon_runtime_ontology_from_lmf;
         use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let frames = Frames::from_realization();
         let Ok(onto) = lexicon_runtime_ontology_from_lmf(
             WITNESS_LEXICON_LMF,
@@ -830,8 +830,8 @@ mod tests {
     #[test]
     fn witness_axiom_is_green() {
         let breakdown = evaluate(
-            English::sample_static(),
-            English::sample_static(),
+            english_sample_static(),
+            english_sample_static(),
             &Frames::from_realization(),
             SampleBudget::witness(CAPABILITY_SEED),
         );
@@ -855,7 +855,7 @@ mod tests {
         use pr4xis_domains::applied::data_provisioning::lexicon_provenance::lexicon_runtime_ontology_from_lmf;
         use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let onto = lexicon_runtime_ontology_from_lmf(
             WITNESS_LEXICON_LMF,
             OntologyName::new_static("witness_lexicon"),
@@ -884,7 +884,7 @@ mod tests {
     /// production rule-extraction producer exists yet; see task following
     /// #20).
     struct StubConditionalReasoner<'a> {
-        english: &'a English,
+        english: &'a Lexicon,
         predicate: &'static str,
         rule: pr4xis_domains::social::judicial::conditional_rule::ConditionalRule,
     }
@@ -989,7 +989,7 @@ mod tests {
         };
         let rule = ConditionalRule::from_term(term, SourceTaxonomyConcept::UsFederalStatute);
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         // "what is eligible" is the witness INPUT SENTENCE, empirically
         // confirmed (CLI probe) to reach `answer_question` -- but the
         // extracted predicate is "what", not "eligible": the same degenerate
@@ -1071,7 +1071,7 @@ mod tests {
 
     /// THE MULTI-TURN WITNESS (task #17): turn 1 raises `Conditional` and
     /// names the missing concept; turn 2 supplies a recognized word
-    /// ("dog", present in `English::sample_static`'s tiny lexicon) and the
+    /// ("dog", present in `english_sample_static`'s tiny lexicon) and the
     /// SAME session resolves the rule to `RuleResolved { applies: true }` —
     /// the Sergot et al. (1986) reduction completing across two calls to
     /// [`crate::ChatSession::ask`], never re-parsed as a fresh question.
@@ -1080,7 +1080,7 @@ mod tests {
     fn session_fills_a_concept_slot_and_resolves_the_rule() {
         use crate::ChatSession;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let reasoner = StubConditionalReasoner {
             english,
             predicate: "what",
@@ -1122,7 +1122,7 @@ mod tests {
     fn session_reasks_on_an_unrecognized_concept_answer() {
         use crate::ChatSession;
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let reasoner = StubConditionalReasoner {
             english,
             predicate: "what",
@@ -1187,7 +1187,7 @@ mod tests {
         };
         let rule = ConditionalRule::from_term(term, SourceTaxonomyConcept::UsFederalStatute);
 
-        let english = English::sample_static();
+        let english = english_sample_static();
         let reasoner = StubConditionalReasoner {
             english,
             predicate: "what",
@@ -1251,7 +1251,7 @@ mod tests {
 
     /// THE BOOLEAN-AFFIRMATIVE WITNESS (task #25): "yes" satisfies the sole
     /// Required Boolean element, resolving to `RuleResolved { applies: true
-    /// }` — over `english_loaded()` (not the minimal `English::sample_static`
+    /// }` — over `english_loaded()` (not the minimal `english_sample_static`
     /// fixture, which carries no function-word/interjection data), the SAME
     /// production English the CLI/wasm hosts run.
     #[pr4xis::praxis_value(Verifiable)]

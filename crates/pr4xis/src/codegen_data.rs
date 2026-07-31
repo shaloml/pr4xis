@@ -6,7 +6,7 @@
 //! slices to materialize a typed corpus.
 //!
 //! The phantom marker `P` ties every [`EntityRef`] in the data to a
-//! specific ontology — `CodegenData<English>` and `CodegenData<UsCode>`
+//! specific ontology — `CodegenData<Lexicon>` and `CodegenData<UsCode>`
 //! are distinct types at compile time. The codegen-side emitter is
 //! configured with the marker's fully-qualified path (see
 //! `pr4xis::codegen::GenerateConfig::entity_marker_path`).

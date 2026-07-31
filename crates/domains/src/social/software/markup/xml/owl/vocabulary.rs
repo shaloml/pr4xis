@@ -6,7 +6,7 @@
 //!
 //! [`LoadedOwlVocabulary`] is the OWL analogue of
 //! [`crate::social::software::markup::xml::uslm::corpus::UsCode`] (USC
-//! sections) and [`crate::cognitive::linguistics::english::English`]
+//! sections) and [`crate::cognitive::linguistics::english::Lexicon`]
 //! (WordNet senses): a hand-written runtime struct materialised from the
 //! frozen [`CodegenData<P>`] slices a build step emits.
 //!

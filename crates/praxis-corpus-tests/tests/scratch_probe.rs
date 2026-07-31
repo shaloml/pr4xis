@@ -419,7 +419,7 @@ fn probe_worst_title15_candidate_sentence_split_shape() {
 #[test]
 #[ignore]
 fn probe_is_nonpersonal_interrogative_on_real_corpus_reasoner() {
-    use pr4xis_domains::cognitive::linguistics::english::ontology::LexicalReasoner;
+    use pr4xis_domains::cognitive::linguistics::english::LexicalReasoner;
     let (reasoner, english) = praxis_corpus_tests::caregiver::setup_reasoner();
     for w in ["what", "which", "who", "whom", "whose", "how", "why"] {
         eprintln!(
@@ -724,7 +724,7 @@ fn probe_evv_reaches_end_to_end() {
     use pr4xis::ontology::meta::OntologyName;
     use pr4xis_domains::cognitive::linguistics::composed::{ComposedReasoner, GroundedConcept};
     use pr4xis_domains::cognitive::linguistics::english::bridge::lexicon_runtime_ontology_from_lmf;
-    use pr4xis_domains::cognitive::linguistics::english::{English, LexicalReasoner};
+    use pr4xis_domains::cognitive::linguistics::english::LexicalReasoner;
     use pr4xis_domains::cognitive::linguistics::relation_lexicon::subsumption_kind;
     use pr4xis_domains::formal::relations::ontology::opposition_relation_kind;
     use std::rc::Rc;
@@ -736,7 +736,7 @@ fn probe_evv_reaches_end_to_end() {
     let xml = std::fs::read_to_string(path).expect("file present");
     let onto = lexicon_runtime_ontology_from_lmf(&xml, OntologyName::new_static("hcbs_compliance"))
         .expect("materializes");
-    let composed = ComposedReasoner::new(English::sample_static(), vec![Rc::new(onto)]);
+    let composed = ComposedReasoner::new(pr4xis_domains::cognitive::linguistics::english::english_sample_static(), vec![Rc::new(onto)]);
 
     let loaded = |surface: &str| -> pr4xis_domains::cognitive::linguistics::english::ConceptId {
         composed
@@ -2230,7 +2230,7 @@ fn probe_phatic_false_positives_across_the_corpus() {
 #[test]
 #[ignore]
 fn probe_exemplifies_edge_direction() {
-    use pr4xis_domains::cognitive::linguistics::english::English;
+    use pr4xis_domains::cognitive::linguistics::english::Lexicon;
     const LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LexicalResource>
   <Lexicon id="t" label="T" language="en" version="1.0">
@@ -2254,7 +2254,7 @@ fn probe_exemplifies_edge_direction() {
 </LexicalResource>"#;
     let wn = pr4xis_domains::social::software::markup::xml::lmf::reader::read_wordnet(LMF)
         .expect("LMF must parse");
-    let en = English::from_wordnet(&wn);
+    let en = pr4xis_domains::cognitive::linguistics::english::english_from_wordnet(&wn);
     let homer = en.lookup("homer")[0];
     let poet = en.lookup("poet")[0];
     eprintln!(
@@ -4427,7 +4427,7 @@ fn probe_task32_usc_title42_and_title5_augmentation_effect() {
 
     fn classify(
         reasoner: &ComposedReasoner,
-        english: &'static pr4xis_domains::cognitive::linguistics::english::English,
+        english: &'static pr4xis_domains::cognitive::linguistics::english::Lexicon,
         case: &HarvestedQuestion,
     ) -> String {
         let result = pr4xis_chat::process_with_reasoner(english, reasoner, &case.question);
@@ -5674,7 +5674,7 @@ fn probe_nominal_compound_or_aa_root_cause() {
     // pre-existing (task #8, NOT construction 4) N-result branch's
     // surface-only `nominal_coordinator_canonical` check -- with no type-
     // shape guard -- is the true, independent cause.
-    use pr4xis_domains::cognitive::linguistics::english::English;
+    use pr4xis_domains::cognitive::linguistics::english::Lexicon;
     use pr4xis_domains::cognitive::linguistics::lambek::montague::interpret;
     use pr4xis_domains::cognitive::linguistics::lambek::reduce::{ExpressionUse, TypedToken};
     use pr4xis_domains::cognitive::linguistics::lambek::types::svo;
@@ -5690,7 +5690,7 @@ fn probe_nominal_compound_or_aa_root_cause() {
             lambek_type: svo::noun(),
         },
     ];
-    let sem = interpret(&tokens, English::sample_static());
+    let sem = interpret(&tokens, pr4xis_domains::cognitive::linguistics::english::english_sample_static());
     eprintln!("Sem for modifier=\"or\" (typed nominal_modifier_noun) + head=\"aa\": {sem:#?}");
 }
 
@@ -6699,7 +6699,7 @@ fn probe_bibliography_domain_topic_exemplifies_direction() {
     // Sweep: how many concepts have a NON-EMPTY exemplifies() AND are
     // reachable as a descendant of "genre"? (recursive descent, bounded)
     fn descendants(
-        en: &pr4xis_domains::cognitive::linguistics::english::English,
+        en: &pr4xis_domains::cognitive::linguistics::english::Lexicon,
         root: pr4xis_domains::cognitive::linguistics::english::ConceptId,
         out: &mut Vec<pr4xis_domains::cognitive::linguistics::english::ConceptId>,
         depth: usize,
@@ -9691,7 +9691,7 @@ fn probe_required_token_typing_and_modal_classification() {
 #[test]
 #[ignore]
 fn probe_new_regressions_from_answer_question_modal_gate() {
-    use pr4xis_domains::cognitive::linguistics::english::ontology::LexicalReasoner;
+    use pr4xis_domains::cognitive::linguistics::english::LexicalReasoner;
     use pr4xis_domains::cognitive::linguistics::lambek::montague;
     use pr4xis_domains::cognitive::linguistics::lambek::reduce::reduce_with_alternatives;
     use pr4xis_domains::cognitive::linguistics::lambek::tokenize;
@@ -10431,13 +10431,13 @@ fn probe_missing_term_batch_2026_07_24_wellformed_and_wired() {
     // caregiving_lexicon.xml and hcbs_compliance_lexicon.xml on 2026-07-24:
     // (1) both files still parse as valid WN-LMF and materialize to a
     //     runtime ontology, and (2) a sample of the new/extended lemmas
-    //     resolve through English::from_wordnet to the synset this batch
+    //     resolve through english_from_wordnet to the synset this batch
     //     intended, with the expected citation substring present in the
     //     definition text. This does NOT require a registry/.prx rebake —
     //     it loads the two edited XML files directly, matching the
     //     probe_evv_lexicon_parses_and_materializes precedent above.
     use pr4xis::ontology::meta::OntologyName;
-    use pr4xis_domains::cognitive::linguistics::english::English;
+    use pr4xis_domains::cognitive::linguistics::english::Lexicon;
     use pr4xis_domains::cognitive::linguistics::english::bridge::lexicon_runtime_ontology_from_lmf;
     use pr4xis_domains::social::software::markup::xml::lmf::reader::read_wordnet;
 
@@ -10477,13 +10477,13 @@ fn probe_missing_term_batch_2026_07_24_wellformed_and_wired() {
     // a citation in the gloss is invisible to praxis's own reasoning. Looking
     // for it in the prose would now be looking in the one place it must not be.
     let cg_wn = read_wordnet(&cg_xml).expect("caregiving_lexicon.xml LMF parse");
-    let cg_en = English::from_wordnet(&cg_wn);
+    let cg_en = pr4xis_domains::cognitive::linguistics::english::english_from_wordnet(&cg_wn);
     let hc_wn = read_wordnet(&hc_xml).expect("hcbs_compliance_lexicon.xml LMF parse");
-    let hc_en = English::from_wordnet(&hc_wn);
+    let hc_en = pr4xis_domains::cognitive::linguistics::english::english_from_wordnet(&hc_wn);
 
     let check = |label: &str,
                  wn: &pr4xis_domains::social::software::markup::xml::lmf::WordNet,
-                 en: &English,
+                 en: &Lexicon,
                  lemma: &str,
                  cite_substr: &str| {
         let senses = en.lookup(lemma);

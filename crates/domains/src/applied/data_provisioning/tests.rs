@@ -5,7 +5,7 @@
 //! given raw bytes (synthesized WordNet LMF XML with a matching version
 //! attribute and a matching declared hash), run them through
 //! `XmlElementAttribute` verification, `RawHash` verification, the XmlLmf
-//! decoder, and finally `English::from_wordnet`, producing a real,
+//! decoder, and finally `english_from_wordnet`, producing a real,
 //! queryable `English` ontology instance. This proves the data-provisioning
 //! layer composes cleanly with the existing XML/LMF/English pipeline and
 //! with the `artifact_identity` + `source_taxonomy` meta ontologies.
@@ -21,7 +21,7 @@ use super::ontology::{
     canonical_encoding,
 };
 use super::registry::{by_name, by_name_version, data_sources, lock_hashes, resolve_identity};
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::{english_from_wordnet};
 use crate::formal::meta::artifact_identity::ontology::{
     ClaimData, IdentityClaim, IdentityConcept, VerificationResult,
 };
@@ -353,7 +353,7 @@ const FAKE_WORDNET_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 /// **The full-chain integration test.**
 ///
 /// Bytes → XmlElementAttribute → RawHash → XmlLmf decoder →
-/// `English::from_wordnet` → queryable `English`. If it passes, the
+/// `english_from_wordnet` → queryable `English`. If it passes, the
 /// data-provisioning layer composes cleanly with the existing
 /// XML/LMF/English pipeline and with the SourceTaxonomy.
 #[pr4xis::praxis_value(Verifiable)]
@@ -396,7 +396,7 @@ fn full_chain_raw_bytes_to_english_ontology() {
     assert_eq!(wordnet.synsets.len(), 2);
     assert_eq!(wordnet.entries.len(), 2);
 
-    let english = English::from_wordnet(&wordnet);
+    let english = english_from_wordnet(&wordnet);
     assert!(english.word_index.contains("dog"));
     assert!(english.word_index.contains("cat"));
     assert_eq!(english.concept_count().value, 2.0);

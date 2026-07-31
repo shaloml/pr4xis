@@ -1409,7 +1409,7 @@ fn extract_arguments(sem: &Sem) -> Vec<Sem> {
 mod tests {
     use super::*;
     use crate::cognitive::linguistics::composed::ComposedReasoner;
-    use crate::cognitive::linguistics::english::English;
+    use crate::cognitive::linguistics::english::{english_sample_static};
     use crate::cognitive::linguistics::lambek::types::svo;
 
     /// The degenerate wh-determiner derivation of "what is a long" (leaves
@@ -1458,7 +1458,7 @@ mod tests {
             },
         ];
 
-        let Sem::Question { arguments, .. } = interpret(&tokens, English::sample_static()) else {
+        let Sem::Question { arguments, .. } = interpret(&tokens, english_sample_static()) else {
             panic!("the degenerate derivation interprets to a Question");
         };
         let composites: alloc::vec::Vec<(&str, &str)> = arguments
@@ -1492,7 +1492,7 @@ mod tests {
                 lambek_type: svo::noun(),
             },
         ];
-        let sem = interpret(&tokens, English::sample_static());
+        let sem = interpret(&tokens, english_sample_static());
         assert_eq!(
             sem.argument_composite_parts(),
             Some(("consultation", "services")),
@@ -1526,7 +1526,7 @@ mod tests {
                     lambek_type: svo::noun(),
                 },
             ];
-            let sem = interpret(&tokens, English::sample_static());
+            let sem = interpret(&tokens, english_sample_static());
             prop_assert_eq!(
                 sem.argument_composite_parts(),
                 Some((modifier.as_str(), head.as_str()))
@@ -1543,7 +1543,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn is_x_part_of_y_interprets_to_a_relational_question() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1594,7 +1594,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn is_x_a_y_keeps_the_copula_predicate() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1633,7 +1633,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn what_is_able_extracts_the_predicate_adjective_as_the_definiendum() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1742,7 +1742,7 @@ mod tests {
     #[test]
     fn a_medial_verb_supplement_is_semantically_transparent() {
         use crate::cognitive::linguistics::lambek::tokenize::MEDIAL_SUPPLEMENT_VERB_MARKER;
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1813,7 +1813,7 @@ mod tests {
     #[test]
     fn a_medial_subject_verb_supplement_is_semantically_transparent() {
         use crate::cognitive::linguistics::lambek::tokenize::MEDIAL_SUPPLEMENT_NP_MARKER;
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1883,7 +1883,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_genuine_close_apposition_leaf_is_not_mistaken_for_a_medial_supplement() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1932,7 +1932,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_two_item_np_coordination_keeps_both_conjuncts() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -1975,7 +1975,7 @@ mod tests {
     #[test]
     fn an_n_ary_np_coordination_via_a_list_coordinator_marker_flattens_to_one_func() {
         use crate::cognitive::linguistics::lambek::tokenize::LIST_COORDINATOR_MARKER_OR;
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2031,7 +2031,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn an_n_level_coordination_flattens_instead_of_composite_concatenating() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2072,7 +2072,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn close_apposition_promotes_the_quoted_definiendum_over_the_head_noun() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2112,7 +2112,7 @@ mod tests {
     #[test]
     fn coordinated_close_apposition_definienda_drop_the_terms_and_keep_both_concepts() {
         use crate::cognitive::linguistics::lambek::tokenize::APPOSITION_COORDINATOR_MARKER_AND;
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2176,7 +2176,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_derived_prepositional_np_np_does_not_trigger_the_apposition_guard() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2220,7 +2220,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn a_difference_between_np_and_np_extracts_both_arguments_as_a_relation() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2275,7 +2275,7 @@ mod tests {
     #[test]
     fn a_difference_between_a_three_way_list_flattens_all_three_conjuncts() {
         use crate::cognitive::linguistics::lambek::tokenize::LIST_COORDINATOR_MARKER_AND;
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2340,7 +2340,7 @@ mod tests {
     #[pr4xis::praxis_value(Honest)]
     #[test]
     fn a_difference_between_np_still_falls_through_for_an_unregistered_head() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,
@@ -2395,7 +2395,7 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn the_term_x_means_y_extracts_the_apposed_definiendum_as_the_subject() {
-        let en = ComposedReasoner::new(English::sample_static(), Vec::new());
+        let en = ComposedReasoner::new(english_sample_static(), Vec::new());
         let tokens = alloc::vec![
             TypedToken {
                 expression_use: ExpressionUse::Used,

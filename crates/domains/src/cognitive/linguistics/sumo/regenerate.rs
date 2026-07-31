@@ -191,7 +191,7 @@ fn oewn_sense_id_for_member(
 #[test]
 #[ignore]
 fn regenerate_sumo_archive() {
-    use crate::cognitive::linguistics::english::ontology::English;
+    use crate::cognitive::linguistics::english::english_from_wordnet;
     use crate::social::software::markup::xml::lmf::reader::read_wordnet;
     use alloc::format;
     use alloc::string::String;
@@ -204,7 +204,7 @@ fn regenerate_sumo_archive() {
     let xml = std::fs::read_to_string(&xml_path)
         .unwrap_or_else(|e| panic!("read {}: {e}", xml_path.display()));
     let wn = read_wordnet(&xml).expect("parse OEWN XML");
-    let en = English::from_wordnet(&wn);
+    let en = english_from_wordnet(&wn);
 
     // synset id string -> ConceptId value.
     let mut synset_to_concept: HashMap<&str, u64> = HashMap::new();

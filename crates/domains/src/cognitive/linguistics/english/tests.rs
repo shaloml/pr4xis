@@ -65,9 +65,9 @@ const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </Lexicon>
 </LexicalResource>"#;
 
-fn sample_english() -> English {
+fn sample_english() -> Lexicon {
     let wn = lmf::reader::read_wordnet(SAMPLE_LMF).unwrap();
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 // =============================================================================
@@ -223,7 +223,7 @@ fn dag_tie_break_is_by_conceptid_value() {
 </LexicalResource>"#;
 
     let wn = lmf::reader::read_wordnet(DIAMOND_LMF).unwrap();
-    let en = English::from_wordnet(&wn);
+    let en = english_from_wordnet(&wn);
 
     let g = en.lookup("gg")[0];
     let p1 = en.lookup("pp1")[0];
@@ -283,8 +283,8 @@ fn big_opposes_small() {
 #[test]
 fn axiom_functor_is_deterministic() {
     let wn = lmf::reader::read_wordnet(SAMPLE_LMF).unwrap();
-    let a = English::from_wordnet(&wn);
-    let b = English::from_wordnet(&wn);
+    let a = english_from_wordnet(&wn);
+    let b = english_from_wordnet(&wn);
     assert_eq!(a.concept_count(), b.concept_count());
     let mut a_ids: Vec<ConceptId> = (0..a.concept_count().value as u64)
         .map(ConceptId::new)
@@ -303,7 +303,7 @@ fn axiom_functor_is_deterministic() {
 #[test]
 fn axiom_concept_count_equals_synset_count() {
     let wn = lmf::reader::read_wordnet(SAMPLE_LMF).unwrap();
-    let en = English::from_wordnet(&wn);
+    let en = english_from_wordnet(&wn);
     assert_eq!(en.concept_count(), wn.synset_count());
 }
 
@@ -368,8 +368,8 @@ proptest! {
     fn prop_from_wordnet_is_deterministic(seed in any::<u32>()) {
         let _ = seed;
         let wn = lmf::reader::read_wordnet(SAMPLE_LMF).unwrap();
-        let a = English::from_wordnet(&wn);
-        let b = English::from_wordnet(&wn);
+        let a = english_from_wordnet(&wn);
+        let b = english_from_wordnet(&wn);
         prop_assert_eq!(a.concept_count(), b.concept_count());
     }
 
@@ -490,7 +490,7 @@ fn load_full_english() {
 
     // Phase 2: Build English ontology (the functor)
     let t1 = std::time::Instant::now();
-    let en = English::from_wordnet(&wn);
+    let en = english_from_wordnet(&wn);
     let build_time = t1.elapsed();
 
     // Phase 3: Query performance
@@ -608,7 +608,7 @@ fn full_corpus_mereology_chain_depth() {
         "run `pr4xis update english_wordnet` to fetch the WordNet corpus; tests do not skip",
     );
     let wn = lmf::reader::read_wordnet(&xml).unwrap();
-    let en = English::from_wordnet(&wn);
+    let en = english_from_wordnet(&wn);
 
     // BFS from every concept along direct MereologyParts edges; track the
     // longest shortest-path (the deepest whole → ... → leaf-part chain) and
@@ -685,9 +685,9 @@ const CASE_MARKED_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </Lexicon>
 </LexicalResource>"#;
 
-fn case_marked_english() -> English {
+fn case_marked_english() -> Lexicon {
     let wn = lmf::reader::read_wordnet(CASE_MARKED_LMF).unwrap();
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 #[pr4xis::praxis_value(Verifiable)]
@@ -766,9 +766,9 @@ const ABBREVIATION_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </Lexicon>
 </LexicalResource>"#;
 
-fn abbreviation_english() -> English {
+fn abbreviation_english() -> Lexicon {
     let wn = lmf::reader::read_wordnet(ABBREVIATION_LMF).unwrap();
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 #[pr4xis::praxis_value(Verifiable)]

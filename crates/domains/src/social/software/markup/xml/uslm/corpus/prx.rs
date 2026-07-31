@@ -1525,7 +1525,7 @@ fn defines_overlay_from_succinct(buf: &[u8]) -> Result<Vec<(String, String)>, Pr
 /// (EXPENSIVE — see its own doc) → succinct-code → gzip. Build-time-only.
 pub fn emit_compact_usc_defines_prx_gz(
     source: &[u8],
-    lang: &crate::cognitive::linguistics::english::English,
+    lang: &crate::cognitive::linguistics::english::Lexicon,
     verbnet: &crate::cognitive::linguistics::verbnet::ontology::VerbNet,
 ) -> Result<Vec<u8>, PrxError> {
     let text = core::str::from_utf8(source)
@@ -1577,7 +1577,7 @@ pub fn load_compact_usc_defines_prx_gz_gated(
 /// (`pr4xis compile --lock`), never part of the ordinary fast compile path.
 pub fn emit_all_compact_usc_defines_prx_gz(
     out_dir: &std::path::Path,
-    lang: &crate::cognitive::linguistics::english::English,
+    lang: &crate::cognitive::linguistics::english::Lexicon,
     verbnet: &crate::cognitive::linguistics::verbnet::ontology::VerbNet,
 ) -> Result<Vec<EmittedArtifact>, PrxError> {
     use crate::applied::data_provisioning::registry::data_sources;

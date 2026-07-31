@@ -37,7 +37,7 @@ use super::{
     LiftEnglishToXsd, XsdEnglishAdjunction, lift_and_project,
     lift_english_term_to_schema_components, lift_label_to_concept,
 };
-use crate::cognitive::linguistics::english::ontology::English;
+use crate::cognitive::linguistics::english::ontology::{Lexicon, english_from_wordnet};
 use crate::social::software::markup::xml::lmf;
 
 // =============================================================================
@@ -45,7 +45,7 @@ use crate::social::software::markup::xml::lmf;
 // =============================================================================
 
 /// Minimal LMF WordNet bundle — enough to give the property tests an
-/// `&English` to thread through `lift_english_term_to_schema_components`.
+/// `&Lexicon` to thread through `lift_english_term_to_schema_components`.
 /// The Lift itself is monolingual substring-matching; the WordNet
 /// presence is for the type-level documentation of the adjunction's
 /// English source category.
@@ -65,9 +65,9 @@ const SAMPLE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </Lexicon>
 </LexicalResource>"#;
 
-fn sample_english() -> English {
+fn sample_english() -> Lexicon {
     let wn = lmf::reader::read_wordnet(SAMPLE_LMF).expect("sample LMF parses");
-    English::from_wordnet(&wn)
+    english_from_wordnet(&wn)
 }
 
 /// Build a small `XsdOntologyInstance` with a handful of named USLM-

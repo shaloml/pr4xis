@@ -126,7 +126,7 @@ pub trait LexicalReasoner {
 
     /// Is `word` a loaded function word (closed-class: determiner,
     /// preposition, auxiliary, …)? Used to strip non-content words from the
-    /// gloss-overlap word-sense scorer ([`word_sense::best_reaching_pair`](super::word_sense::best_reaching_pair) —
+    /// gloss-overlap word-sense scorer ([`word_sense::best_reaching_pair`](super::english::word_sense::best_reaching_pair) —
     /// standard Lesk-family stopword removal, sourced from this reasoner's
     /// OWN loaded closed-class lexicon, never a hand-authored stopword list.
     ///
@@ -148,7 +148,7 @@ pub trait LexicalReasoner {
     /// Winograd 1977, GUS: refuse rather than guess), so excluding those
     /// kinds is exact rather than a coarse stopword-style filter.
     ///
-    /// [`PronounKind::Possessive`]
+    /// [`PronounKind::Possessive`](crate::cognitive::linguistics::lexicon::pos::PronounKind::Possessive)
     /// is DELIBERATELY excluded from this check even though it is a pronoun
     /// reading: Huddleston & Pullum 2002 Ch. 5 §10's genitive/independent-
     /// possessive class ("mine", "yours", "his", …) is exactly the kind that
@@ -156,7 +156,7 @@ pub trait LexicalReasoner {
     /// mine") — the same over-exclusion failure mode `is_function_word`
     /// has for "above"/"so", now known to recur inside the pronoun class
     /// itself. A caller that also needs to catch a genuine possessive-
-    /// pronoun content word must query the loaded [`PronounKind`] directly,
+    /// pronoun content word must query the loaded [`PronounKind`](crate::cognitive::linguistics::lexicon::pos::PronounKind) directly,
     /// not this coarse gate.
     ///
     /// Default: `false` — a reasoner with no loaded closed-class lexicon
@@ -171,12 +171,12 @@ pub trait LexicalReasoner {
     /// cross-linguistic THING/SELECTION vs PERSON split among wh-words
     /// (Cysouw 2004, "Interrogative words: an exercise in lexical typology",
     /// handout, session on question formation in Bantu, ZAS Berlin, 13 Feb
-    /// 2004, §3.2 table (9)) — the loaded [`WhReferentRole`]
+    /// 2004, §3.2 table (9)) — the loaded [`WhReferentRole`](crate::cognitive::linguistics::lexicon::pos::WhReferentRole)
     /// (`crate::cognitive::linguistics::lexicon::pos`) feature this reads,
     /// grouping `Thing`+`Selection` together (not `Selection` alone) since
     /// this gate's only use so far ("is this a 'what/which is X' definitional
     /// query, not a person-identifying one") treats both the same way a
-    /// caller needing the finer 3-way split must query [`WhReferentRole`]
+    /// caller needing the finer 3-way split must query [`WhReferentRole`](crate::cognitive::linguistics::lexicon::pos::WhReferentRole)(crate::cognitive::linguistics::lexicon::pos::WhReferentRole)
     /// directly, the same "coarse gate vs. loaded feature" split
     /// [`is_pronoun`](Self::is_pronoun)'s own doc draws for
     /// `PronounKind::Possessive`.

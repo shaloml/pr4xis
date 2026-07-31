@@ -57,7 +57,7 @@
 #[allow(unused_imports)]
 use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec};
 
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::Lexicon;
 use crate::cognitive::linguistics::lexicon::pos::PosTag;
 use crate::formal::math::quantity::unit;
 use crate::formal::math::quantity::value::Quantity;
@@ -370,7 +370,7 @@ pub fn is_statutory_term_of_art(lemma: &str) -> bool {
 pub fn understand_term(
     statute: &Statute,
     term: &crate::social::judicial::ontology::LegalTerm,
-    english: &English,
+    english: &Lexicon,
     usc: &UsCode,
 ) -> TermUnderstanding {
     // Layer 1+2: lexical resolution + OLiA POS projection.
@@ -430,7 +430,7 @@ pub fn understand_term(
 /// counts.
 pub fn understand_statute(
     statute: &Statute,
-    english: &English,
+    english: &Lexicon,
     usc: &UsCode,
 ) -> StatuteUnderstanding {
     let terms: Vec<TermUnderstanding> = statute

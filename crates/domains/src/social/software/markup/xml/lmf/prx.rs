@@ -46,7 +46,7 @@
 //! Unlike `owl::prx`'s emit (gated on `codegen` because `owl_to_builder`
 //! needs `pr4xis::codegen`), WordNet emit is reachable under `prx` ALONE:
 //! it parses via the ungated [`read_wordnet`] reader (the pure-Rust
-//! `xml::reader`, NOT `xsd-parser`), the exact path `English::from_wordnet`
+//! `xml::reader`, NOT `xsd-parser`), the exact path `english_from_wordnet`
 //! uses, so no `xsd-parser` substrate leaks into the WASM-facing build.
 //! This is the same legitimate divergence the USC leaf documents.
 //!
@@ -59,16 +59,16 @@
 //! non-reproducible, breaking the archive pin. The codegen-side emitter
 //! (`pr4xis::codegen::generate::write_word_index`) sorts for exactly the
 //! same reasons; `wn_builder_to_owned` mirrors that sort so an
-//! archive-materialized [`English`] is identity-identical to the
+//! archive-materialized [`Lexicon`] is identity-identical to the
 //! codegen-materialized one.
 //!
 //! ## Corpus-faithful round-trip target
 //!
-//! The round-trip equivalence target is the materialized [`English`] value
+//! The round-trip equivalence target is the materialized [`Lexicon`] value
 //! produced by [`language::from_codegen`] — the SAME functor the
 //! WASM/codegen consumer runs. `emit → load` must reproduce, on
 //! `concept_count` / `word_count` / `lookup`, the corpus
-//! [`English::from_wordnet`] yields from the same source.
+//! [`english_from_wordnet`] yields from the same source.
 //!
 //! Byte-exact source fidelity (`hash(out) == hash(in)`, the #186 invariant) is
 //! GRAPH-FAITHFUL: WN-LMF's `.prx`
@@ -107,8 +107,8 @@
 //!   content-addressing — the shared lens / hash grounding.
 //!
 //! [`read_wordnet`]: super::reader::read_wordnet
-//! [`English`]: crate::cognitive::linguistics::english::English
-//! [`English::from_wordnet`]: crate::cognitive::linguistics::english::English::from_wordnet
+//! [`Lexicon`]: crate::cognitive::linguistics::english::Lexicon
+//! [`english_from_wordnet`]: crate::cognitive::linguistics::english::english_from_wordnet
 //! [`language::from_codegen`]: crate::cognitive::linguistics::language::from_codegen
 //! [`CodegenData`]: pr4xis::codegen_data::CodegenData
 
@@ -123,7 +123,7 @@ use super::ontology::WordNet;
 use super::reader::read_wordnet;
 use super::writer::{WnSyntaxComplement, capture_wn_complement, reconstruct_wn_lmf_source};
 use crate::applied::data_provisioning::registry::LockDigest;
-use crate::cognitive::linguistics::english::English;
+use crate::cognitive::linguistics::english::{Lexicon, english_from_wordnet};
 use crate::cognitive::linguistics::language;
 use crate::formal::meta::artifact_identity::ontology::{
     IdentityClaim, IdentityConcept, VerificationResult,
@@ -276,7 +276,7 @@ pub struct WnGraphFaithful {
 ///   lens).
 ///
 /// In both tiers [`Self::data`] (the reasoning view) is carried unchanged — the
-/// runtime materializes [`English`] from it identically regardless of the
+/// runtime materializes [`Lexicon`] from it identically regardless of the
 /// reconstruction tier.
 #[derive(Debug, Clone, PartialEq, Eq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]
 pub struct WordNetPrxEnvelope {
@@ -284,7 +284,7 @@ pub struct WordNetPrxEnvelope {
     /// the load gate validates.
     pub metadata: WnPrxMetadata,
     /// The archived synset corpus — the owned mirror of the
-    /// `CodegenData<English>` interchange, with `word_index` populated. The
+    /// `CodegenData<Lexicon>` interchange, with `word_index` populated. The
     /// runtime reasoning view, carried unchanged in both reconstruction tiers.
     pub data: OwnedCodegenData,
     /// The source lens's [`RoundTripFidelity`] — `ByteExactGraphFaithful` for
@@ -471,7 +471,7 @@ fn wn_verify_source_leg(
 ///    entry under a genuine source label is rejected (Merkle 1987; Benet
 ///    2014; W3C SRI 2016).
 /// 2. **Source identity** — the carried source re-hashes to `source_pin`.
-/// 3. Only on both `Verified` rebuild the `CodegenData<English>` view and
+/// 3. Only on both `Verified` rebuild the `CodegenData<Lexicon>` view and
 ///    materialize via [`language::from_codegen`] — the SAME functor the
 ///    WASM/codegen consumer runs.
 fn wn_admit_validated(
@@ -479,22 +479,22 @@ fn wn_admit_validated(
     envelope: WordNetPrxEnvelope,
     archive_pin: &LockDigest,
     source_pin: &LockDigest,
-) -> Result<English, PrxError> {
+) -> Result<Lexicon, PrxError> {
     let key = format!("{}@{}", envelope.metadata.name, envelope.metadata.version);
     wn_verify_content_address(rkyv_bytes, archive_pin, &key)?;
     wn_verify_source_leg(&envelope, source_pin, &key)?;
-    let data: CodegenData<English> = envelope.data.to_codegen_data_leaked();
+    let data: CodegenData<Lexicon> = envelope.data.to_codegen_data_leaked();
     Ok(language::from_codegen(&data))
 }
 
-/// Load a WordNet `.prx.gz` blob into a materialized [`English`], gated on
+/// Load a WordNet `.prx.gz` blob into a materialized [`Lexicon`], gated on
 /// two externally trusted pins (`praxis.lock` `[archive_signatures]` +
 /// `[hashes]`). Mirrors OWL `load_prx_gz`.
 pub fn load_wordnet_prx_gz(
     prx_gz: &[u8],
     archive_pin: &LockDigest,
     source_pin: &LockDigest,
-) -> Result<English, PrxError> {
+) -> Result<Lexicon, PrxError> {
     let rkyv_bytes = gunzip(prx_gz)?;
     let envelope = wordnet_envelope_from_bytes(&rkyv_bytes)?;
     wn_admit_validated(&rkyv_bytes, envelope, archive_pin, source_pin)
@@ -504,7 +504,7 @@ pub fn load_wordnet_prx_gz(
 /// registry: the `MerkleRoot` from `[archive_signatures]`, the `SourcePin`
 /// from `[hashes]`, keyed by `"{name}@{version}"`. Mirrors OWL
 /// `load_prx_gz_from_lock`. Fail-closed if either pin is unregistered.
-pub fn load_wordnet_prx_gz_from_lock(prx_gz: &[u8]) -> Result<English, PrxError> {
+pub fn load_wordnet_prx_gz_from_lock(prx_gz: &[u8]) -> Result<Lexicon, PrxError> {
     use crate::applied::data_provisioning::registry::{lock_archive_signature, lock_hashes};
     let rkyv_bytes = gunzip(prx_gz)?;
     let envelope = wordnet_envelope_from_bytes(&rkyv_bytes)?;
@@ -528,7 +528,7 @@ pub fn load_wordnet_prx_gz_from_lock(prx_gz: &[u8]) -> Result<English, PrxError>
 /// The projection mirrors the authoritative build-time path
 /// (`pr4xis::codegen::wordnet::parse_wordnet_xml` →
 /// `pr4xis::codegen::generate::write_word_index` / `write_raw_relations`)
-/// so an archive-materialized [`English`] is identity-identical to the
+/// so an archive-materialized [`Lexicon`] is identity-identical to the
 /// codegen-materialized one:
 ///
 /// - **Entities** are synsets in document order; `entity_ids` = synset id,
@@ -942,10 +942,10 @@ pub fn compact_english_archive_address(cprx_gz: &[u8]) -> Result<String, PrxErro
     Ok(ContentAddress::of(&gunzip(cprx_gz)?).to_hex())
 }
 
-/// Load a compact English `.prx.gz` into a materialized [`English`] through the
+/// Load a compact English `.prx.gz` into a materialized [`Lexicon`] through the
 /// fail-closed content-address gate: gunzip → verify the succinct bytes hash
 /// to `archive_pin` (the `[compact_archive_signatures]` pin) → succinct-decode →
-/// `English::from_wordnet`. A compact archive whose bytes do not match the pin
+/// `english_from_wordnet`. A compact archive whose bytes do not match the pin
 /// is rejected before any data is installed (Dolstra 2006 content-addressing;
 /// W3C SRI 2016). The portable, no-source-reconstruction sibling of
 /// [`load_wordnet_prx_gz`].
@@ -953,10 +953,10 @@ pub fn load_compact_english_prx_gz_gated(
     cprx_gz: &[u8],
     archive_pin: &LockDigest,
     key: &str,
-) -> Result<English, PrxError> {
+) -> Result<Lexicon, PrxError> {
     let raw = gunzip(cprx_gz)?;
     wn_verify_content_address(&raw, archive_pin, key)?;
-    Ok(English::from_wordnet(&super::compact::decode(
+    Ok(english_from_wordnet(&super::compact::decode(
         &super::compact_succinct::from_succinct(&raw),
     )))
 }
@@ -1039,7 +1039,7 @@ pub fn emit_all_compact_english_prx_gz(
 // =============================================================================
 
 /// Emit the English STORE BUNDLE `.stores.gz` from a parsed [`WordNet`]:
-/// succinct round-trip → [`English::from_wordnet`] → frame the nine BUILT
+/// succinct round-trip → [`english_from_wordnet`] → frame the nine BUILT
 /// store buffers → gzip.
 ///
 /// The emit input is deliberately the SUCCINCT DECODE of the lexicon, not the
@@ -1054,7 +1054,7 @@ pub fn emit_english_store_bundle_gz_from_wordnet(wn: &WordNet) -> Result<Vec<u8>
     let compact = super::compact::encode(wn);
     let succ = super::compact_succinct::to_succinct(&compact);
     let wn2 = super::compact::decode(&super::compact_succinct::from_succinct(&succ));
-    let english = English::from_wordnet(&wn2);
+    let english = english_from_wordnet(&wn2);
     gzip(&encode_store_bundle(&english))
 }
 
@@ -1079,7 +1079,7 @@ pub fn english_store_bundle_address(bundle_gz: &[u8]) -> Result<String, PrxError
     Ok(ContentAddress::of(&gunzip(bundle_gz)?).to_hex())
 }
 
-/// Load an English store bundle `.stores.gz` into a materialized [`English`]
+/// Load an English store bundle `.stores.gz` into a materialized [`Lexicon`]
 /// through the fail-closed content-address gate: gunzip → verify the framed
 /// bytes hash to `archive_pin` (the `[store_bundle_signatures]` pin) → split
 /// frames → per-store validate → assemble
@@ -1088,7 +1088,7 @@ pub fn english_store_bundle_address(bundle_gz: &[u8]) -> Result<String, PrxError
 /// content-addressing; W3C SRI 2016), and — defense in depth — every store
 /// still runs its own fail-closed validator behind the gate.
 ///
-/// NO WordNet decode and NO [`English::from_wordnet`] run here: the peak load
+/// NO WordNet decode and NO [`english_from_wordnet`] run here: the peak load
 /// transient is the bundle bytes plus the per-store buffer copies (≈ the
 /// resident cost), not the former +348 MiB owned-map build — the wasm
 /// permanent-linear-memory fix.
@@ -1099,11 +1099,18 @@ pub fn load_english_store_bundle_gz_gated(
     bundle_gz: &[u8],
     archive_pin: &LockDigest,
     key: &str,
-) -> Result<English, PrxError> {
+) -> Result<Lexicon, PrxError> {
     use crate::cognitive::linguistics::english::store_bundle::decode_store_bundle;
     let framed = gunzip(bundle_gz)?;
     wn_verify_content_address(&framed, archive_pin, key)?;
-    decode_store_bundle(&framed).map_err(|e| PrxError::Read(format!("{e}")))
+    // English's loader knows whose bundle it just verified — the identity is
+    // the loader's to say, never the frame's (the bundle bytes stay
+    // language-neutral).
+    decode_store_bundle(
+        &framed,
+        crate::cognitive::linguistics::language::english_identity(),
+    )
+    .map_err(|e| PrxError::Read(format!("{e}")))
 }
 
 /// The compiled English STORE-BUNDLE cache directory:
@@ -1178,7 +1185,7 @@ mod tests {
     /// one `<Lexicon>`, a small dog/cat/mammal/animal taxonomy plus a verb
     /// and an adjective, with `<Sense>`s wiring lemmas to synsets and a
     /// `hypernym` chain. `read_wordnet` accepts it; emit projects it through
-    /// `wn_builder_to_owned`. Mirrors `English::sample`'s inline fixture so
+    /// `wn_builder_to_owned`. Mirrors `english_sample`'s inline fixture so
     /// the corpus-equality test has a known reference.
     ///
     /// Written in REAL Open English WordNet 2025 SHAPE so it is byte-exactly
@@ -1261,7 +1268,7 @@ mod tests {
     #[test]
     fn compact_english_prx_gz_round_trips_and_gate_rejects_tampering() {
         let wn = read_wordnet(SAMPLE_WN_LMF).expect("parse sample");
-        let reference = English::from_wordnet(&wn);
+        let reference = english_from_wordnet(&wn);
 
         let cprx_gz = emit_compact_english_prx_gz(SAMPLE_WN_LMF.as_bytes()).expect("emit compact");
         let addr = compact_english_archive_address(&cprx_gz).expect("address");
@@ -1328,8 +1335,8 @@ mod tests {
     // ── round-trip fidelity: emit → load == from_wordnet corpus ───────
 
     /// emit → load (genuine pins computed from the emit) reconstructs the
-    /// lexicon value: the materialized [`English`] equals the
-    /// `English::from_wordnet` one on `concept_count`, `word_count`, and a
+    /// lexicon value: the materialized [`Lexicon`] equals the
+    /// `english_from_wordnet` one on `concept_count`, `word_count`, and a
     /// few lookups (dog → its synset, the hypernym chain). Both functors
     /// (`from_wordnet`, `from_codegen`) index lemmas + Forms against synset
     /// concepts, so the metrics agree.
@@ -1338,9 +1345,9 @@ mod tests {
     fn wordnet_emit_then_load_equals_corpus() {
         let src = SAMPLE_WN_LMF.as_bytes();
 
-        // The reference corpus: read_wordnet → English::from_wordnet.
+        // The reference corpus: read_wordnet → english_from_wordnet.
         let wn = read_wordnet(SAMPLE_WN_LMF).expect("parse sample WN-LMF");
-        let reference = English::from_wordnet(&wn);
+        let reference = english_from_wordnet(&wn);
 
         // The archived corpus: emit → load → from_codegen.
         let prx_gz = emit_wordnet_prx_gz(src, FX_NAME, FX_VERSION, FX_URL).expect("emit");
