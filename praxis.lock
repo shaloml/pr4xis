@@ -191,6 +191,16 @@
 # english-function-words-2026.prx.gz; updating the XML requires regenerating
 # both this hash and the artifact (--ignored regenerate_english_function_words_prx).
 "english_function_words@2026"  = "blake3:bb9e4d18797f6b0e0f302efef3e4620ecde0d548ba0aa658d474f941358f73b0"
+# Modern Hebrew closed-class / function-word lexicon (LMF XML). Pinned hash of
+# crates/domains/data/function-words/hebrew.xml — the `ClosedClassLexicon`
+# disjoint complement of the open-class hebrew_wordnet, the Hebrew sibling of
+# english_function_words above, read by the SAME parser and OLiA synset-feature
+# decoders. Membership per Glinert 1989 + Coffin & Bolozky 2005 (citations in
+# the XML header + [sources.hebrew_function_words]). Fast-loaded from the
+# committed hebrew.prx; updating the XML requires regenerating both this hash
+# (`pr4xis update hebrew_function_words --lock --offline`) and the artifact
+# (--ignored regenerate_raw_source_prx, then `pr4xis compile --lock`).
+"hebrew_function_words@2026"  = "blake3:e64a9a18201f05b2cdd0b43a63a3806ede844f708b2f15a09dc281a1830b08ca"
 # AGID (agid@2016.01.19) — Automatically Generated Inflection Database (Atkinson
 # 2016) — is deliberately NOT pinned here: the 3.3 MB raw database is a BUILD-TIME
 # source read only by the `regenerate_english_irregulars_tsv` step, never decoded
@@ -542,6 +552,7 @@
 "usc_title_5@pl-119-90" = "blake3:477739f960b6a19b54b94f9ee34e4dc1e25bb1bc4ff0fe318edd2a93c240b43e"
 "usc_title_50@pl-119-90" = "blake3:da9925b8b53d38d184b230ca690c5bc5e6f1aa05508fbb5770f36a866d27c539"
 "english_wordnet@2025" = "blake3:8ceef7486b29c6e74862282ee8bd09c32d392f60c20a1b6c20f68ce234d69a87"
+"hebrew_wordnet@1.4" = "blake3:a34481c2bed88c9ffe41b09aac1deb46da16428b9559faf0d36ba0e46c08ab14"
 
 # Byte-exact round-trip signatures — the content digest of the bytes a source's
 # graph-faithful lens regenerates under the STRICT byte-exact PutGet law
@@ -675,6 +686,7 @@
 "usc_title_5@pl-119-90" = "blake3:064d145a5918945855dd71536cbb8a8b0bffcae0ff36dbe452488e8e091020d1"
 "usc_title_50@pl-119-90" = "blake3:1b423aff6457382783651b45759bf4f0254996f435c29d07a581254505bbb85d"
 "english_wordnet@2025" = "blake3:6a7c9cfa7ddec79976b64d881a52f40a91e78b5314b385086dc1220ee03a7c96"
+"hebrew_wordnet@1.4" = "blake3:4883dafbc0cae0aea85efc899d8cfe1539af20a2529c32570a01368e1732e109"
 "biro@1.1.1" = "blake3:8b541ca2b092c6742e3505f30b6950792c6d8b85ca7410c532e67f163e6b713c"
 "c4o@1.2" = "blake3:d6c1d4865b2325b01dad39d8a4a2cf0066c91db61861f018050d5a3d0ffeadf7"
 "cito@2.8.1" = "blake3:7e12afc97bf5d907f4395dec7ddea5100c7e19e167a3c9ddf15b0763ee4ae51f"
@@ -700,6 +712,7 @@
 "xsts_xml_schema_test_suite@2007-06-20" = "blake3:08418fc3f7871cfa5cae5145cf8e05a3d05b5225d253f2e50b6bfc2dee11cfa7"
 "math_operators@2019" = "blake3:8b06eaf4cd24f1a2a282bed45db4a5f65a4be477e79513992d06fd2670bf7220"
 "english_function_words@2026" = "blake3:2695604d088ac17fe7793306de86ad844e51240269b3322fe4b18fed7c025413"
+"hebrew_function_words@2026" = "blake3:5b6f7eb0ff6da6145c220fb9d8d43ffec9255dc2be2b273d01b660d43d14e0d0"
 "us_legal_lexicon@2026" = "blake3:abc7d66de4b33b3862547a92e8d40d1fbdd9961fc6aff57d846962ce6808e3ed"
 "tinted_schemes@2025" = "blake3:15845a83caad76d4547ffdd7cf5acfcf7e85a5683b6446fef987fe85e83b3c1a"
 
@@ -766,3 +779,9 @@
 
 [store_bundle_signatures]
 "english_wordnet@2025" = "blake3:eab4f543150335feab80df555af48d91cf015a54c6cc4056b2f9bc98acd53545"
+# hebrew_wordnet — the ten BUILT Hebrew store buffers, the taxonomy among them
+# MATERIALIZED at emit by the ILI-pullback against English (omw-he itself
+# carries zero relations; see cognitive::linguistics::hebrew). Emit order
+# matters: the English substrate is built first and Hebrew's bundle is folded
+# against it (lmf::prx::emit_all_english_store_bundles_gz's name dispatch).
+"hebrew_wordnet@1.4" = "blake3:54d690c46fbe0c5148ac3c057ec4591177eb11d1e661cf3da1333394887befce"

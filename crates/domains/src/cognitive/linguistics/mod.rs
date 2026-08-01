@@ -9,6 +9,9 @@ pub mod composed;
 pub mod conceptnet;
 pub mod english;
 pub mod framenet;
+// Hebrew — the second natural-language value of the shared `Lexicon` type,
+// built by the emit-time ILI-pullback against English (see its module doc).
+pub mod hebrew;
 // A string interner for lexical surfaces (a `no_std`+`alloc` mechanism, hence
 // ungated) — used by `composed` to key its union lookup on `Symbol` handles
 // instead of duplicating every surface as an owned `String`.

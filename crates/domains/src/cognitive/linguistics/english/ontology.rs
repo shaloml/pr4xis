@@ -538,7 +538,6 @@ impl Lexicon {
     pub fn relation_edge_count(&self, kind: RelationKind) -> Quantity {
         self.relations.edge_count(kind)
     }
-
 }
 
 /// Minimal sample English for testing — no full WordNet needed. A free
@@ -1119,6 +1118,65 @@ impl Lexicon {
     fn verb_transitivities(&self, word: &str) -> &[Transitivity] {
         self.verb_transitivity.lookup(word)
     }
+
+    /// Morphological analysis by this language's OWN [`MorphologicalRule`]s —
+    /// the inflection route for a lexicon whose identity wires NO dual-route
+    /// lemmatizer (`identity.lemmatizer == None`; the lemmatizer's AGID
+    /// irregulars and rule inversion are an ENGLISH route). Strips each
+    /// suffix rule from `word` IN RULE ORDER — the order is load-bearing: the
+    /// Hebrew dual ־יים is listed before the plural ־ים so the longer, more
+    /// specific affix is tried first — and, when the lexicon knows the stem
+    /// at the rule's input part-of-speech, emits the stem's entries (the
+    /// morphology functor InflectedForm → Stem → LexicalEntry, e.g. Hebrew
+    /// `כלבים` → `כלב` → Noun).
+    fn own_rule_suffix_analysis(
+        &self,
+        word: &str,
+        results: &mut Vec<LexicalEntry>,
+        seen_pos: &mut hashbrown::HashSet<crate::social::software::markup::xml::lmf::LmfPos>,
+    ) {
+        use crate::cognitive::linguistics::lexicon::pos::PosTag;
+        use crate::cognitive::linguistics::morphology::Affix;
+        use crate::social::software::markup::xml::lmf::LmfPos;
+        for rule in self.morphology.rules() {
+            let Affix::Suffix(suffix) = &rule.affix else {
+                continue;
+            };
+            let Some(stem) = word.strip_suffix(suffix.text.as_str()) else {
+                continue;
+            };
+            if stem.is_empty() {
+                continue;
+            }
+            for &cid in self.lookup(stem) {
+                let Some(concept) = self.concept(cid) else {
+                    continue;
+                };
+                // The rule applies only at its declared input POS — a noun
+                // suffix must not resurrect a verb reading of the stem.
+                let pos_matches = matches!(
+                    (concept.pos(), rule.input_pos),
+                    (LmfPos::Noun, PosTag::Noun)
+                        | (LmfPos::Verb, PosTag::Verb)
+                        | (
+                            LmfPos::Adjective | LmfPos::SatelliteAdjective,
+                            PosTag::Adjective
+                        )
+                        | (LmfPos::Adverb, PosTag::Adverb)
+                );
+                if pos_matches && seen_pos.insert(concept.pos()) {
+                    let transitivities = self.verb_transitivities(stem);
+                    results.extend(
+                        crate::cognitive::linguistics::language::lmf_pos_to_lexical_entries(
+                            stem,
+                            concept.pos(),
+                            transitivities,
+                        ),
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// The store-bundle surface — the per-store access the bundle codec
@@ -1525,12 +1583,13 @@ impl crate::cognitive::linguistics::language::Language for Lexicon {
         };
         use crate::cognitive::linguistics::morphology::lemmatizer::lemmatize;
         // The analysis runs only when this language WIRED a lemmatizer route
-        // (English does; a language whose inflection is answered by its own
-        // MorphologicalRules instead passes `None` and skips it honestly).
-        // The generation-direction checks below (`ing_form`, participle,
-        // plural) are keyed to the English route and are reached only through
-        // this gate.
+        // (English does). A language whose inflection is answered by its own
+        // MorphologicalRules instead (Hebrew: `lemmatizer: None`) takes the
+        // rule-driven suffix analysis below — the generation-direction checks
+        // in the lemmatizer block (`ing_form`, participle, plural) are keyed
+        // to the English route and are reached only through this gate.
         let Some(morph_language) = self.identity.lemmatizer else {
+            self.own_rule_suffix_analysis(word, &mut results, &mut seen_pos);
             return results;
         };
         let mut seen_gerund = hashbrown::HashSet::new();

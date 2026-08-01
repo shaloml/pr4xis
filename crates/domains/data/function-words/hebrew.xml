@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Modern Hebrew function words (closed class) in LMF format — the Hebrew
+  counterpart of english.xml, processed by the SAME parser
+  (language::function_words_from_lmf). Function words are DATA, not hardcoded
+  Rust; the synset id encodes the OLiA category (definite-det, personal-pron,
+  interrogative-pron, greeting, …) exactly as english.xml does, so the one
+  shared decoder set (determiner_kind_from_synset, pronoun_kind_from_synset,
+  interjection_kind_from_synset, wh_referent_role_from_synset,
+  wh_adverb_role_from_synset) reads both inventories.
+
+  Notes specific to Hebrew:
+    • No present-tense copula (the covert copula is a grammar-layer rule) and
+      no indefinite article — neither is listed.
+    • The proclitics ב/ל/מ/כ are listed as standalone prepositions here;
+      splitting them off a host is the `segment` grammar-layer hook (a later
+      layer, deliberately deferred).
+    • את is a homograph: the 2fs personal pronoun AND the accusative marker
+      (a particle) — both entries are present.
+    • The wh inventory rides the same fine-grained synsets as English so the
+      shared Cysouw referent/role decoders apply: מה → thing, מי → person,
+      איזה → selection; איפה/מתי/למה/איך are interrogative adverbs
+      (place/time/reason/manner); כמה (quantity) carries the interrogative
+      class with no referent-type feature — Cysouw's table has no QUANTITY
+      row in the shared enum, so none is invented.
+
+  Sources: Glinert (1989) *The Grammar of Modern Hebrew* (CUP) — chs. on
+  determination, pronouns, prepositions, conjunctions; Coffin & Bolozky
+  (2005) *A Reference Grammar of Modern Hebrew* (CUP); OLiA categories
+  (Chiarcos & Sukhareva 2015); interrogative referent/role typology:
+  Cysouw (2004) §3.2 table (9).
+
+  POS tags follow english.xml's convention:
+    det = determiner, pron = pronoun, adp = preposition,
+    conj = conjunction, part = particle, intj = interjection,
+    r = adverb (the WN-LMF adverb tag)
+-->
+<LexicalResource>
+  <Lexicon id="he-function" label="Hebrew Function Words" language="he" email="" license="CC-BY-4.0" version="2026" url="">
+
+    <!-- Determiner (OLiA: Determiner). Definite ה only — Hebrew has no
+         indefinite article (Glinert 1989; the absence IS the fact). -->
+    <LexicalEntry id="fw-ha"><Lemma writtenForm="ה" partOfSpeech="det"/><Sense id="fw-ha-1" synset="fw-definite-det"/></LexicalEntry>
+
+    <!-- Prepositions (21; Glinert 1989, Coffin & Bolozky 2005 §15).
+         The one-letter proclitics ב/ל/מ/כ head the list — standalone here,
+         segmentation is a later grammar hook. -->
+    <LexicalEntry id="fw-be"><Lemma writtenForm="ב" partOfSpeech="adp"/><Sense id="fw-be-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-le"><Lemma writtenForm="ל" partOfSpeech="adp"/><Sense id="fw-le-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-mi"><Lemma writtenForm="מ" partOfSpeech="adp"/><Sense id="fw-mi-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-ke"><Lemma writtenForm="כ" partOfSpeech="adp"/><Sense id="fw-ke-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-al"><Lemma writtenForm="על" partOfSpeech="adp"/><Sense id="fw-al-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-im"><Lemma writtenForm="עם" partOfSpeech="adp"/><Sense id="fw-im-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-el"><Lemma writtenForm="אל" partOfSpeech="adp"/><Sense id="fw-el-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-min"><Lemma writtenForm="מן" partOfSpeech="adp"/><Sense id="fw-min-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-etsel"><Lemma writtenForm="אצל" partOfSpeech="adp"/><Sense id="fw-etsel-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-tachat"><Lemma writtenForm="תחת" partOfSpeech="adp"/><Sense id="fw-tachat-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-meal"><Lemma writtenForm="מעל" partOfSpeech="adp"/><Sense id="fw-meal-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-bein"><Lemma writtenForm="בין" partOfSpeech="adp"/><Sense id="fw-bein-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-lifnei"><Lemma writtenForm="לפני" partOfSpeech="adp"/><Sense id="fw-lifnei-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-acharei"><Lemma writtenForm="אחרי" partOfSpeech="adp"/><Sense id="fw-acharei-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-leyad"><Lemma writtenForm="ליד" partOfSpeech="adp"/><Sense id="fw-leyad-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-mul"><Lemma writtenForm="מול" partOfSpeech="adp"/><Sense id="fw-mul-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-bli"><Lemma writtenForm="בלי" partOfSpeech="adp"/><Sense id="fw-bli-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-neged"><Lemma writtenForm="נגד" partOfSpeech="adp"/><Sense id="fw-neged-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-bishvil"><Lemma writtenForm="בשביל" partOfSpeech="adp"/><Sense id="fw-bishvil-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-biglal"><Lemma writtenForm="בגלל" partOfSpeech="adp"/><Sense id="fw-biglal-1" synset="fw-preposition"/></LexicalEntry>
+    <LexicalEntry id="fw-lelo"><Lemma writtenForm="ללא" partOfSpeech="adp"/><Sense id="fw-lelo-1" synset="fw-preposition"/></LexicalEntry>
+
+    <!-- Conjunctions (12; coordination and subordination — Glinert 1989
+         chs. 38–40). ו coordinates; ש/כי/אם/כאשר/כש subordinate — the
+         clause-only distinction is the grammar layer's, not the lexicon's. -->
+    <LexicalEntry id="fw-ve"><Lemma writtenForm="ו" partOfSpeech="conj"/><Sense id="fw-ve-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-o"><Lemma writtenForm="או" partOfSpeech="conj"/><Sense id="fw-o-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-aval"><Lemma writtenForm="אבל" partOfSpeech="conj"/><Sense id="fw-aval-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-ki"><Lemma writtenForm="כי" partOfSpeech="conj"/><Sense id="fw-ki-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-im-conj"><Lemma writtenForm="אם" partOfSpeech="conj"/><Sense id="fw-im-conj-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-kaasher"><Lemma writtenForm="כאשר" partOfSpeech="conj"/><Sense id="fw-kaasher-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-she"><Lemma writtenForm="ש" partOfSpeech="conj"/><Sense id="fw-she-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-ela"><Lemma writtenForm="אלא" partOfSpeech="conj"/><Sense id="fw-ela-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-af"><Lemma writtenForm="אף" partOfSpeech="conj"/><Sense id="fw-af-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-kshe"><Lemma writtenForm="כש" partOfSpeech="conj"/><Sense id="fw-kshe-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-shekein"><Lemma writtenForm="שכן" partOfSpeech="conj"/><Sense id="fw-shekein-1" synset="fw-conjunction"/></LexicalEntry>
+    <LexicalEntry id="fw-lamrot"><Lemma writtenForm="למרות" partOfSpeech="conj"/><Sense id="fw-lamrot-1" synset="fw-conjunction"/></LexicalEntry>
+
+    <!-- Personal pronouns (10; Glinert 1989 ch. 8). את the 2fs pronoun is
+         listed HERE; its accusative-marker homograph is a particle below. -->
+    <LexicalEntry id="fw-ani"><Lemma writtenForm="אני" partOfSpeech="pron"/><Sense id="fw-ani-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-ata"><Lemma writtenForm="אתה" partOfSpeech="pron"/><Sense id="fw-ata-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-at"><Lemma writtenForm="את" partOfSpeech="pron"/><Sense id="fw-at-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-hu"><Lemma writtenForm="הוא" partOfSpeech="pron"/><Sense id="fw-hu-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-hi"><Lemma writtenForm="היא" partOfSpeech="pron"/><Sense id="fw-hi-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-anachnu"><Lemma writtenForm="אנחנו" partOfSpeech="pron"/><Sense id="fw-anachnu-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-atem"><Lemma writtenForm="אתם" partOfSpeech="pron"/><Sense id="fw-atem-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-aten"><Lemma writtenForm="אתן" partOfSpeech="pron"/><Sense id="fw-aten-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-hem"><Lemma writtenForm="הם" partOfSpeech="pron"/><Sense id="fw-hem-1" synset="fw-personal-pron"/></LexicalEntry>
+    <LexicalEntry id="fw-hen"><Lemma writtenForm="הן" partOfSpeech="pron"/><Sense id="fw-hen-1" synset="fw-personal-pron"/></LexicalEntry>
+
+    <!-- Interrogatives (8; Cysouw 2004 §3.2 table (9) referent/role types,
+         same fine-grained synsets as english.xml so the shared decoders
+         apply). מה/מי/איזה/כמה are pronouns; איפה/מתי/למה/איך adverbs. -->
+    <LexicalEntry id="fw-ma"><Lemma writtenForm="מה" partOfSpeech="pron"/><Sense id="fw-ma-1" synset="fw-interrogative-pron-thing" subcat="InterrogativePronoun"/></LexicalEntry>
+    <LexicalEntry id="fw-mi-pron"><Lemma writtenForm="מי" partOfSpeech="pron"/><Sense id="fw-mi-pron-1" synset="fw-interrogative-pron-person" subcat="InterrogativePronoun"/></LexicalEntry>
+    <LexicalEntry id="fw-eize"><Lemma writtenForm="איזה" partOfSpeech="pron"/><Sense id="fw-eize-1" synset="fw-interrogative-pron-selection" subcat="InterrogativePronoun"/></LexicalEntry>
+    <LexicalEntry id="fw-kama"><Lemma writtenForm="כמה" partOfSpeech="pron"/><Sense id="fw-kama-1" synset="fw-interrogative-pron" subcat="InterrogativePronoun"/></LexicalEntry>
+    <LexicalEntry id="fw-eifo"><Lemma writtenForm="איפה" partOfSpeech="r"/><Sense id="fw-eifo-1" synset="fw-interrogative-adv-place" subcat="InterrogativeAdverb"/></LexicalEntry>
+    <LexicalEntry id="fw-matai"><Lemma writtenForm="מתי" partOfSpeech="r"/><Sense id="fw-matai-1" synset="fw-interrogative-adv-time" subcat="InterrogativeAdverb"/></LexicalEntry>
+    <LexicalEntry id="fw-lama"><Lemma writtenForm="למה" partOfSpeech="r"/><Sense id="fw-lama-1" synset="fw-interrogative-adv-reason" subcat="InterrogativeAdverb"/></LexicalEntry>
+    <LexicalEntry id="fw-eich"><Lemma writtenForm="איך" partOfSpeech="r"/><Sense id="fw-eich-1" synset="fw-interrogative-adv-manner" subcat="InterrogativeAdverb"/></LexicalEntry>
+
+    <!-- Particles (3): לא negation, אל prohibitive, את the accusative
+         marker (the pronoun homograph is above — both readings kept). -->
+    <LexicalEntry id="fw-lo"><Lemma writtenForm="לא" partOfSpeech="part"/><Sense id="fw-lo-1" synset="fw-particle"/></LexicalEntry>
+    <LexicalEntry id="fw-al-part"><Lemma writtenForm="אל" partOfSpeech="part"/><Sense id="fw-al-part-1" synset="fw-particle"/></LexicalEntry>
+    <LexicalEntry id="fw-et"><Lemma writtenForm="את" partOfSpeech="part"/><Sense id="fw-et-1" synset="fw-particle"/></LexicalEntry>
+
+    <!-- Interjections (6; Ameka 1992 typology via the shared fw-* synsets). -->
+    <LexicalEntry id="fw-shalom"><Lemma writtenForm="שלום" partOfSpeech="intj"/><Sense id="fw-shalom-1" synset="fw-greeting"/></LexicalEntry>
+    <LexicalEntry id="fw-ahlan"><Lemma writtenForm="אהלן" partOfSpeech="intj"/><Sense id="fw-ahlan-1" synset="fw-greeting"/></LexicalEntry>
+    <LexicalEntry id="fw-lehitraot"><Lemma writtenForm="להתראות" partOfSpeech="intj"/><Sense id="fw-lehitraot-1" synset="fw-farewell"/></LexicalEntry>
+    <LexicalEntry id="fw-toda"><Lemma writtenForm="תודה" partOfSpeech="intj"/><Sense id="fw-toda-1" synset="fw-politeness"/></LexicalEntry>
+    <LexicalEntry id="fw-bevakasha"><Lemma writtenForm="בבקשה" partOfSpeech="intj"/><Sense id="fw-bevakasha-1" synset="fw-politeness"/></LexicalEntry>
+    <LexicalEntry id="fw-ken"><Lemma writtenForm="כן" partOfSpeech="intj"/><Sense id="fw-ken-1" synset="fw-response-affirmative"/></LexicalEntry>
+
+    <!-- Synset carriers — the OLiA-category feature encoding the shared
+         decoders read (same ids as english.xml's carrier set). -->
+    <Synset id="fw-definite-det" partOfSpeech="det"><Definition>definite determiner (Hebrew ה; Glinert 1989)</Definition></Synset>
+    <Synset id="fw-preposition" partOfSpeech="adp"><Definition>preposition</Definition></Synset>
+    <Synset id="fw-conjunction" partOfSpeech="conj"><Definition>conjunction</Definition></Synset>
+    <Synset id="fw-personal-pron" partOfSpeech="pron"><Definition>personal pronoun</Definition></Synset>
+    <Synset id="fw-interrogative-pron-person" partOfSpeech="pron"><Definition>interrogative pronoun — person (מי; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-interrogative-pron-thing" partOfSpeech="pron"><Definition>interrogative pronoun — thing (מה; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-interrogative-pron-selection" partOfSpeech="pron"><Definition>interrogative pronoun — selection from a set (איזה; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-interrogative-pron" partOfSpeech="pron"><Definition>interrogative pronoun — quantity (כמה); no referent-type feature: Cysouw's shared table carries no QUANTITY row, so none is invented</Definition></Synset>
+    <Synset id="fw-interrogative-adv-place" partOfSpeech="r"><Definition>interrogative adverb — place (איפה; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-interrogative-adv-time" partOfSpeech="r"><Definition>interrogative adverb — time (מתי; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-interrogative-adv-reason" partOfSpeech="r"><Definition>interrogative adverb — reason (למה; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-interrogative-adv-manner" partOfSpeech="r"><Definition>interrogative adverb — manner (איך; Cysouw 2004 §3.2 table (9))</Definition></Synset>
+    <Synset id="fw-particle" partOfSpeech="part"><Definition>particle (לא negation, אל prohibitive, את accusative marker)</Definition></Synset>
+    <Synset id="fw-greeting" partOfSpeech="intj"><Definition>greeting interjection</Definition></Synset>
+    <Synset id="fw-farewell" partOfSpeech="intj"><Definition>farewell interjection</Definition></Synset>
+    <Synset id="fw-politeness" partOfSpeech="intj"><Definition>politeness interjection</Definition></Synset>
+    <Synset id="fw-response-affirmative" partOfSpeech="intj"><Definition>affirmative response interjection (כן; Ameka 1992 phatic)</Definition></Synset>
+  </Lexicon>
+</LexicalResource>

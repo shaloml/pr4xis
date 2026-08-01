@@ -1,6 +1,6 @@
 //! USLM → Statute functor.
 //!
-//! Mirror of [`crate::cognitive::linguistics::english::english_from_wordnet`][english]
+//! Mirror of [`english_from_wordnet`][english]
 //! for legal statutes: given a parsed [`UsCodeSection`] (the runtime
 //! USLM value), produce a typed [`Statute`].
 //!

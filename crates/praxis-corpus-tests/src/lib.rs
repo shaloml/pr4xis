@@ -143,8 +143,9 @@ pub struct WnSource {
 /// `us_legal_lexicon`, whichever are on disk. The WordNet producer/round-trip
 /// tests share this so the 89 MB parse is paid once for the whole test binary.
 pub struct WnCorpus {
-    /// The on-disk sources, in registry order (`us_legal_lexicon` then
-    /// `english_wordnet`), skipping any absent on a fresh checkout.
+    /// The on-disk sources, in registry order (`us_legal_lexicon`, then
+    /// `english_wordnet`, then `hebrew_wordnet`), skipping any absent on a
+    /// fresh checkout.
     pub sources: Vec<WnSource>,
 }
 
@@ -163,9 +164,12 @@ impl WnCorpus {
 /// A source absent on disk is skipped (the 89 MB WordNet is fetched, not
 /// committed); a source that IS present but fails to parse is a hard error.
 pub fn load_wordnet_corpus() -> WnCorpus {
-    const SPECS: [(&str, &str); 2] = [
+    const SPECS: [(&str, &str); 3] = [
         ("us_legal_lexicon", "legal-text/us_legal_lexicon.xml"),
         ("english_wordnet", "wordnet/english-wordnet-2025.xml"),
+        // The committed OMW Hebrew WordNet (2.75 MB) — a satellite lexicon:
+        // lemmas + ilis, zero relations of its own (see the hebrew module).
+        ("hebrew_wordnet", "wordnet/hebrew/omw-he.xml"),
     ];
     let mut sources = Vec::new();
     for (name, rel) in SPECS {

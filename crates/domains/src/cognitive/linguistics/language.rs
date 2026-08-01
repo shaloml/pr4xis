@@ -453,8 +453,11 @@ pub fn build_english_function_words() -> HashMap<String, Vec<LexicalEntry>> {
 
 /// Parse function words from an LMF WordNet instance.
 /// Maps synset categories (from OLiA) to rich LexicalEntry types.
+/// ONE projector for every closed-class source — `build_english_function_words`
+/// and `hebrew::build_hebrew_function_words` both route through it (the
+/// synset-id feature encoding is the shared wire format).
 #[cfg_attr(not(feature = "std"), allow(dead_code))]
-fn function_words_from_lmf(
+pub(crate) fn function_words_from_lmf(
     wn: &crate::social::software::markup::xml::lmf::ontology::WordNet,
 ) -> HashMap<String, Vec<LexicalEntry>> {
     let mut map: HashMap<String, Vec<LexicalEntry>> = HashMap::new();

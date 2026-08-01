@@ -3,6 +3,7 @@ use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec}
 
 pub mod allomorphy;
 pub mod english;
+pub mod hebrew;
 pub mod irregular;
 pub mod lemmatizer;
 pub mod tense;

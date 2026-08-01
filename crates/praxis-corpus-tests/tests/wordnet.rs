@@ -31,6 +31,7 @@ use pr4xis_domains::applied::data_provisioning::registry::{
 use pr4xis_domains::cognitive::linguistics::english::bridge::{
     CONCEPT_KIND, OPPOSITION_REL, SUBSUMPTION_REL, english_functor, project_archive,
 };
+use pr4xis_domains::cognitive::linguistics::english::english_from_wordnet;
 use pr4xis_domains::cognitive::linguistics::english::store_bundle::{
     STORE_NAMES, encode_store_bundle, store_bundle_frames,
 };
@@ -45,11 +46,11 @@ use pr4xis_domains::social::software::markup::xml::lmf::compact_succinct::{
     emit_prx_gz, from_succinct, to_succinct,
 };
 use pr4xis_domains::social::software::markup::xml::lmf::prx::{
-    build_wordnet_envelope, compact_english_archive_address, emit_all_english_store_bundles_gz,
-    emit_all_wordnet_prx_gz, emit_compact_english_prx_gz, emit_english_store_bundle_gz,
-    emit_wordnet_prx_gz, english_store_bundle_address, load_compact_english_prx_gz_gated,
-    load_english_store_bundle_gz_gated, load_wordnet_prx_gz, wn_reconstruct_source,
-    wordnet_envelope_from_bytes, wordnet_envelope_to_bytes,
+    build_wordnet_envelope, compact_english_archive_address, emit_all_compact_english_prx_gz,
+    emit_all_english_store_bundles_gz, emit_all_wordnet_prx_gz, emit_compact_english_prx_gz,
+    emit_english_store_bundle_gz, emit_wordnet_prx_gz, english_store_bundle_address,
+    load_compact_english_prx_gz_gated, load_english_store_bundle_gz_gated, load_wordnet_prx_gz,
+    wn_reconstruct_source, wordnet_envelope_from_bytes, wordnet_envelope_to_bytes,
 };
 use pr4xis_domains::social::software::markup::xml::lmf::reader::read_wordnet;
 use pr4xis_domains::social::software::markup::xml::lmf::writer::{
@@ -57,7 +58,6 @@ use pr4xis_domains::social::software::markup::xml::lmf::writer::{
 };
 use pr4xis_domains::social::software::markup::xml::owl::prx::prx_archive_address;
 use pr4xis_runtime::address::ContentAddress;
-use pr4xis_domains::cognitive::linguistics::english::{english_from_wordnet};
 
 /// The WN-LMF corpus, parsed once. `sources` is empty on a fresh checkout that
 /// hasn't provisioned the XML (`pr4xis update`); each test then HARD-FAILS via `require` (tests do not skip).
@@ -1129,4 +1129,79 @@ fn dump_wordnet_store_bundle_addresses() {
             a.name, a.version, a.archive_address
         );
     }
+}
+
+/// RE-PIN REPORTER (`--ignored`, read-only): print every Language source's
+/// freshly-emitted COMPACT archive address in `praxis.lock`
+/// `[compact_archive_signatures]` form — the [`dump_wordnet_store_bundle_addresses`]
+/// workflow applied to the portable compact space. `pr4xis compile --lock`
+/// writes the same values.
+#[test]
+#[ignore = "re-pin reporter; run explicitly after a deliberate codec change"]
+fn dump_wordnet_compact_archive_addresses() {
+    let dir = std::env::temp_dir().join(format!("prx_wn_compact_dump_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let arts = emit_all_compact_english_prx_gz(&dir).expect("emit all compact WordNet archives");
+    println!("[compact_archive_signatures]");
+    for a in &arts {
+        println!(
+            "\"{}@{}\" = \"blake3:{}\"",
+            a.name, a.version, a.archive_address
+        );
+    }
+}
+
+/// END-TO-END on real data (Hebrew plan §2.2 acceptance / spec test 14): the
+/// committed `omw-he.xml` folded by the ILI-pullback against the REAL English
+/// WordNet 2025. All 5,448 synsets survive as concepts; `חתול` resolves by its
+/// bare surface (the stored lemma is vocalized `חָתוּל`); `is_a(חתול, חיה)`
+/// holds — a taxonomy edge omw-he itself never asserts (0 SynsetRelations),
+/// pulled from the English hypernym backbone through two verified `ili` links;
+/// and the 1,147 `!`-flagged imperfect matches are dropped, so `!חתול`
+/// resolves to nothing.
+///
+/// ⚠ `כלב` is NOT in omw-he — the lexicon is partial — so the test rides
+/// cat/חתול and animal/חיה, which both are.
+#[test]
+fn omw_he_aligned_to_real_english_via_ili() {
+    use pr4xis_domains::cognitive::linguistics::hebrew::hebrew_from_wordnet_aligned;
+    use pr4xis_domains::cognitive::linguistics::language::Language;
+
+    let en = require(WORDNET.english(), "english_wordnet");
+    let english = english_from_wordnet(&en.wn);
+    let he_src = WORDNET
+        .sources
+        .iter()
+        .find(|s| s.name == "hebrew_wordnet")
+        .expect("omw-he.xml is COMMITTED (not fetched) — its absence is a checkout defect");
+    let he = hebrew_from_wordnet_aligned(&he_src.wn, &english);
+
+    assert_eq!(he.name(), "Hebrew");
+    assert_eq!(
+        he.concept_count().value,
+        5448.0,
+        "every omw-he synset survives as a concept"
+    );
+
+    // The vocalized lemma is stored; the bare consonantal surface resolves
+    // through the dual niqqud-stripped index.
+    let cat_ids = he.lookup("חתול");
+    assert!(!cat_ids.is_empty(), "חתול must resolve niqqud-stripped");
+    let animal_ids = he.lookup("חיה");
+    assert!(!animal_ids.is_empty(), "חיה must resolve");
+
+    // The pullback: omw-he asserts ZERO relations, yet cat is-a animal —
+    // inherited from English through the shared interlingual index.
+    assert!(
+        cat_ids
+            .iter()
+            .any(|&c| animal_ids.iter().any(|&a| he.is_a(c, a))),
+        "is_a(חתול, חיה) must hold via the ILI-pullback from English"
+    );
+
+    // The `!` reliability filter: imperfect matches are dropped, not indexed.
+    assert!(
+        he.lookup("!חתול").is_empty(),
+        "a '!'-flagged imperfect match must not be indexed"
+    );
 }

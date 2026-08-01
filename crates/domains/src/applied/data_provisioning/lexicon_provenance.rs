@@ -21,7 +21,7 @@
 //!
 //! ## The join, and why it is on the synset id
 //!
-//! [`english_from_wordnet`](crate::cognitive::linguistics::english::english_from_wordnet)
+//! [`crate::cognitive::linguistics::english::english_from_wordnet`]
 //! projects a `Synset` to a `Concept` carrying `original_id = synset.id`, and
 //! [`project_lexicon_archive`] names each archive node by that same
 //! `original_id`. The synset id is therefore carried UNCHANGED from the XML

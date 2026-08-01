@@ -487,6 +487,25 @@ fn wn_admit_validated(
     Ok(language::from_codegen(&data))
 }
 
+/// Verify a WordNet `.prx.gz` blob through BOTH fail-closed gates —
+/// `[archive_signatures]` content address + `[hashes]` source leg — WITHOUT
+/// materializing a [`Lexicon`]: the language-neutral envelope check. The
+/// materializing sibling [`load_wordnet_prx_gz`] runs `from_codegen`, which
+/// names the ENGLISH builders — correct only for English's own envelope; a
+/// non-English lexicon's envelope is verified here instead.
+pub fn verify_wordnet_envelope_prx_gz(
+    prx_gz: &[u8],
+    archive_pin: &LockDigest,
+    source_pin: &LockDigest,
+) -> Result<(), PrxError> {
+    let rkyv_bytes = gunzip(prx_gz)?;
+    let envelope = wordnet_envelope_from_bytes(&rkyv_bytes)?;
+    let key = format!("{}@{}", envelope.metadata.name, envelope.metadata.version);
+    wn_verify_content_address(&rkyv_bytes, archive_pin, &key)?;
+    wn_verify_source_leg(&envelope, source_pin, &key)?;
+    Ok(())
+}
+
 /// Load a WordNet `.prx.gz` blob into a materialized [`Lexicon`], gated on
 /// two externally trusted pins (`praxis.lock` `[archive_signatures]` +
 /// `[hashes]`). Mirrors OWL `load_prx_gz`.
@@ -895,11 +914,24 @@ pub fn emit_all_wordnet_prx_gz(
             .ok_or_else(|| PrxError::NoLockPin { key: key.clone() })?;
         let read_back = std::fs::read(&path)
             .map_err(|e| PrxError::Gzip(format!("read-back {}: {e}", path.display())))?;
-        load_wordnet_prx_gz(
-            &read_back,
-            &LockDigest::address(archive_address.clone()),
-            source_pin,
-        )?;
+        // The English leg keeps the full materializing check; every other
+        // language validates the envelope-level gate (content address +
+        // source leg) — `from_codegen` hardcodes the English builders, so
+        // materializing another language through it would be exactly the
+        // English-defaults leak the emit dispatch exists to prevent.
+        if entry.name == crate::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE {
+            load_wordnet_prx_gz(
+                &read_back,
+                &LockDigest::address(archive_address.clone()),
+                source_pin,
+            )?;
+        } else {
+            verify_wordnet_envelope_prx_gz(
+                &read_back,
+                &LockDigest::address(archive_address.clone()),
+                source_pin,
+            )?;
+        }
 
         emitted.push(EmittedArtifact {
             name: entry.name.clone(),
@@ -954,11 +986,31 @@ pub fn load_compact_english_prx_gz_gated(
     archive_pin: &LockDigest,
     key: &str,
 ) -> Result<Lexicon, PrxError> {
+    Ok(english_from_wordnet(&load_compact_wordnet_gz_gated(
+        cprx_gz,
+        archive_pin,
+        key,
+    )?))
+}
+
+/// Load a compact `.prx.gz` into its decoded [`WordNet`] through the SAME
+/// fail-closed content-address gate as [`load_compact_english_prx_gz_gated`],
+/// WITHOUT materializing any language — the language-neutral leg every
+/// compact-archive consumer shares. The codec is language-agnostic (the
+/// succinct bytes carry a WN-LMF graph, nothing more); WHICH fold turns the
+/// decoded graph into a [`Lexicon`] is the calling loader's dispatch —
+/// English wraps this in `english_from_wordnet`, Hebrew in
+/// `hebrew_from_wordnet_aligned` against the loaded English.
+pub fn load_compact_wordnet_gz_gated(
+    cprx_gz: &[u8],
+    archive_pin: &LockDigest,
+    key: &str,
+) -> Result<WordNet, PrxError> {
     let raw = gunzip(cprx_gz)?;
     wn_verify_content_address(&raw, archive_pin, key)?;
-    Ok(english_from_wordnet(&super::compact::decode(
+    Ok(super::compact::decode(
         &super::compact_succinct::from_succinct(&raw),
-    )))
+    ))
 }
 
 /// The compiled COMPACT-English-archive cache directory:
@@ -1003,14 +1055,19 @@ pub fn emit_all_compact_english_prx_gz(
             .map_err(|e| PrxError::Gzip(format!("write {}: {e}", path.display())))?;
 
         // Round-trip-validate against the address this emit just produced.
+        // The English leg keeps the full materializing check; every other
+        // language validates the language-NEUTRAL leg (gate + succinct
+        // decode) — its own fold is the loader's dispatch, not this codec's
+        // (Hebrew's, for instance, needs the loaded English substrate).
         let key = format!("{}@{}", entry.name, entry.version);
         let read_back = std::fs::read(&path)
             .map_err(|e| PrxError::Gzip(format!("read-back {}: {e}", path.display())))?;
-        load_compact_english_prx_gz_gated(
-            &read_back,
-            &LockDigest::address(archive_address.clone()),
-            &key,
-        )?;
+        let pin = LockDigest::address(archive_address.clone());
+        if entry.name == crate::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE {
+            load_compact_english_prx_gz_gated(&read_back, &pin, &key)?;
+        } else {
+            load_compact_wordnet_gz_gated(&read_back, &pin, &key)?;
+        }
 
         emitted.push(EmittedArtifact {
             name: entry.name.clone(),
@@ -1051,11 +1108,43 @@ pub fn emit_all_compact_english_prx_gz(
 #[cfg(target_endian = "little")]
 pub fn emit_english_store_bundle_gz_from_wordnet(wn: &WordNet) -> Result<Vec<u8>, PrxError> {
     use crate::cognitive::linguistics::english::store_bundle::encode_store_bundle;
+    gzip(&encode_store_bundle(&english_lexicon_for_bundle_emit(wn)))
+}
+
+/// Materialize the ENGLISH [`Lexicon`] a store-bundle emit serializes — the
+/// succinct round-trip (see [`emit_english_store_bundle_gz_from_wordnet`]'s
+/// doc for why the emit input is the succinct DECODE, id-for-id) followed by
+/// the English fold. Also the substrate the HEBREW bundle emit pulls its
+/// taxonomy back against: the emit loop builds English ONCE and feeds both
+/// legs, so the pullback runs over exactly the ids the shipped English
+/// carries.
+#[cfg(target_endian = "little")]
+fn english_lexicon_for_bundle_emit(wn: &WordNet) -> Lexicon {
     let compact = super::compact::encode(wn);
     let succ = super::compact_succinct::to_succinct(&compact);
     let wn2 = super::compact::decode(&super::compact_succinct::from_succinct(&succ));
-    let english = english_from_wordnet(&wn2);
-    gzip(&encode_store_bundle(&english))
+    english_from_wordnet(&wn2)
+}
+
+/// Emit the HEBREW STORE BUNDLE `.stores.gz` from a parsed [`WordNet`] and
+/// the English substrate: succinct round-trip (the same id-for-id discipline
+/// as English's emit) → `hebrew_from_wordnet_aligned` — the emit-time
+/// ILI-pullback that materializes Hebrew's `TaxonomyStore` from the English
+/// hypernym backbone — → frame the ten BUILT store buffers → gzip. The
+/// runtime bundle tier assembles this without English, the pullback already
+/// baked in.
+#[cfg(target_endian = "little")]
+pub fn emit_hebrew_store_bundle_gz_from_wordnet(
+    wn: &WordNet,
+    english: &Lexicon,
+) -> Result<Vec<u8>, PrxError> {
+    use crate::cognitive::linguistics::english::store_bundle::encode_store_bundle;
+    use crate::cognitive::linguistics::hebrew::hebrew_from_wordnet_aligned;
+    let compact = super::compact::encode(wn);
+    let succ = super::compact_succinct::to_succinct(&compact);
+    let wn2 = super::compact::decode(&super::compact_succinct::from_succinct(&succ));
+    let hebrew = hebrew_from_wordnet_aligned(&wn2, english);
+    gzip(&encode_store_bundle(&hebrew))
 }
 
 /// Emit the English STORE BUNDLE `.stores.gz` from WN-LMF source bytes —
@@ -1100,17 +1189,34 @@ pub fn load_english_store_bundle_gz_gated(
     archive_pin: &LockDigest,
     key: &str,
 ) -> Result<Lexicon, PrxError> {
+    load_store_bundle_gz_gated(
+        bundle_gz,
+        archive_pin,
+        key,
+        crate::cognitive::linguistics::language::english_identity(),
+    )
+}
+
+/// The language-neutral store-bundle load leg [`load_english_store_bundle_gz_gated`]
+/// wraps: gunzip → content gate → split frames → per-store validate →
+/// assemble, with the [`LanguageIdentity`] supplied by the caller. The loader
+/// that resolved the bundle's registry source knows WHOSE bundle it just
+/// verified — the identity is the loader's to say, never the frame's (the
+/// bundle bytes stay language-neutral): English's loaders pass
+/// `english_identity()`, Hebrew's pass `hebrew_identity()`.
+///
+/// [`LanguageIdentity`]: crate::cognitive::linguistics::language::LanguageIdentity
+#[cfg(target_endian = "little")]
+pub fn load_store_bundle_gz_gated(
+    bundle_gz: &[u8],
+    archive_pin: &LockDigest,
+    key: &str,
+    identity: crate::cognitive::linguistics::language::LanguageIdentity,
+) -> Result<Lexicon, PrxError> {
     use crate::cognitive::linguistics::english::store_bundle::decode_store_bundle;
     let framed = gunzip(bundle_gz)?;
     wn_verify_content_address(&framed, archive_pin, key)?;
-    // English's loader knows whose bundle it just verified — the identity is
-    // the loader's to say, never the frame's (the bundle bytes stay
-    // language-neutral).
-    decode_store_bundle(
-        &framed,
-        crate::cognitive::linguistics::language::english_identity(),
-    )
-    .map_err(|e| PrxError::Read(format!("{e}")))
+    decode_store_bundle(&framed, identity).map_err(|e| PrxError::Read(format!("{e}")))
 }
 
 /// The compiled English STORE-BUNDLE cache directory:
@@ -1138,10 +1244,19 @@ pub fn emit_all_english_store_bundles_gz(
     use crate::applied::data_provisioning::registry::data_sources;
     use crate::formal::meta::source_taxonomy::ontology::SourceTaxonomyConcept;
 
+    use crate::cognitive::linguistics::english::ENGLISH_WORDNET_SOURCE;
+    use crate::cognitive::linguistics::english::store_bundle::encode_store_bundle;
+    use crate::cognitive::linguistics::hebrew::{HEBREW_WORDNET_SOURCE, hebrew_identity};
+    use crate::cognitive::linguistics::language::english_identity;
+
     std::fs::create_dir_all(out_dir)
         .map_err(|e| PrxError::Gzip(format!("create out_dir {}: {e}", out_dir.display())))?;
     let root = workspace_root();
     let mut emitted = Vec::new();
+    // The English materialized by THIS emit run — built once on English's own
+    // leg and reused as the Hebrew pullback substrate (the registry is
+    // name-sorted, so `english_wordnet` is walked before `hebrew_wordnet`).
+    let mut english_substrate: Option<Lexicon> = None;
     for entry in data_sources() {
         if entry.kind != SourceTaxonomyConcept::Language {
             continue;
@@ -1150,20 +1265,62 @@ pub fn emit_all_english_store_bundles_gz(
         let Ok(source) = std::fs::read(&src_path) else {
             continue;
         };
-        let bundle_gz = emit_english_store_bundle_gz(&source)?;
+        let text = core::str::from_utf8(&source)
+            .map_err(|e| PrxError::Read(format!("WN-LMF source is not UTF-8: {e}")))?;
+        let wn = read_wordnet(text).map_err(|e| PrxError::Read(format!("{e}")))?;
+        // DISPATCH BY NAME: which fold builds this language's Lexicon is the
+        // emitter's knowledge, exactly as the identity is the loader's. A
+        // Language source with no dispatch arm is a hard error — silently
+        // applying the English builders (and English's relation-driven
+        // taxonomy fold) to another language is exactly the bug this match
+        // refuses to ship.
+        let (bundle_gz, identity) = match entry.name.as_str() {
+            ENGLISH_WORDNET_SOURCE => {
+                let english = english_lexicon_for_bundle_emit(&wn);
+                let gz = gzip(&encode_store_bundle(&english))?;
+                english_substrate = Some(english);
+                (gz, english_identity())
+            }
+            HEBREW_WORDNET_SOURCE => {
+                // The pullback needs the English backbone. Its absence here
+                // means the English XML was not on disk (it is fetched, the
+                // Hebrew XML is committed) — fail LOUD rather than emit a
+                // Hebrew bundle with an empty taxonomy wearing pins.
+                let english = english_substrate.as_ref().ok_or_else(|| {
+                    PrxError::Read(format!(
+                        "cannot emit the {HEBREW_WORDNET_SOURCE} store bundle: the English \
+                         substrate was not emitted this run (english-wordnet XML not on \
+                         disk?) — run `pr4xis update` first; the Hebrew taxonomy is an \
+                         ILI-pullback against English and must not be emitted empty"
+                    ))
+                })?;
+                (
+                    emit_hebrew_store_bundle_gz_from_wordnet(&wn, english)?,
+                    hebrew_identity(),
+                )
+            }
+            other => {
+                return Err(PrxError::Read(format!(
+                    "no store-bundle emitter is registered for Language source `{other}` — \
+                     a new language needs its own emit-dispatch arm here"
+                )));
+            }
+        };
         let archive_address = english_store_bundle_address(&bundle_gz)?;
         let path = out_dir.join(format!("{}-{}.stores.gz", entry.name, entry.version));
         std::fs::write(&path, &bundle_gz)
             .map_err(|e| PrxError::Gzip(format!("write {}: {e}", path.display())))?;
 
-        // Round-trip-validate against the address this emit just produced.
+        // Round-trip-validate against the address this emit just produced,
+        // under the language's OWN identity.
         let key = format!("{}@{}", entry.name, entry.version);
         let read_back = std::fs::read(&path)
             .map_err(|e| PrxError::Gzip(format!("read-back {}: {e}", path.display())))?;
-        load_english_store_bundle_gz_gated(
+        load_store_bundle_gz_gated(
             &read_back,
             &LockDigest::address(archive_address.clone()),
             &key,
+            identity,
         )?;
 
         emitted.push(EmittedArtifact {

@@ -21,7 +21,7 @@ use super::ontology::{
     canonical_encoding,
 };
 use super::registry::{by_name, by_name_version, data_sources, lock_hashes, resolve_identity};
-use crate::cognitive::linguistics::english::{english_from_wordnet};
+use crate::cognitive::linguistics::english::english_from_wordnet;
 use crate::formal::meta::artifact_identity::ontology::{
     ClaimData, IdentityClaim, IdentityConcept, VerificationResult,
 };
@@ -474,8 +474,10 @@ proptest! {
         // set in sync with the [sources.*] entries in praxis.toml.
         let registered = [
             "english_wordnet",
+            "hebrew_wordnet",
             "us_legal_lexicon",
             "english_function_words",
+            "hebrew_function_words",
             "agid",
             "catvar",
             "xml_1_0_namespace_xsd",
