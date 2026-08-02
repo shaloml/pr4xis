@@ -20,7 +20,7 @@
 //! reasons over via `&dyn LexicalReasoner`).
 
 use pr4xis::category::NonEmpty;
-use pr4xis_domains::cognitive::linguistics::english::{Lexicon, LexicalReasoner};
+use pr4xis_domains::cognitive::linguistics::english::{LexicalReasoner, Lexicon};
 use pr4xis_domains::cognitive::linguistics::language::Language;
 use pr4xis_domains::cognitive::linguistics::lexicon::pos::Polarity;
 use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{
@@ -122,7 +122,7 @@ impl ChatSession {
             let filled = pending
                 .rule
                 .with_element_filled(&field, SlotState::Satisfied(FactValue::Concept(id)));
-            return self.finish_or_continue(filled);
+            return self.finish_or_continue(filled, lang);
         }
 
         if field_type == EvidenceType::Boolean
@@ -136,12 +136,12 @@ impl ChatSession {
                 Polarity::Negative => SlotState::NotSatisfied(FactValue::Boolean(false)),
             };
             let filled = pending.rule.with_element_filled(&field, state);
-            return self.finish_or_continue(filled);
+            return self.finish_or_continue(filled, lang);
         }
 
         // Cannot interpret this turn as the missing fact — re-state the SAME
         // prompt (never fabricate a parse) and keep the frame open.
-        let response = realize_awaiting_fact(&pending.rule, &pending.missing);
+        let response = realize_awaiting_fact(&pending.rule, &pending.missing, lang);
         let outcome = ChatOutcome::Conditional {
             rule: Box::new(pending.rule.clone()),
             missing: pending.missing.clone(),
@@ -153,10 +153,10 @@ impl ChatSession {
     /// Re-evaluate `rule.applicability()` after a slot fill: conclude with a
     /// verdict, or open the NEXT missing element as a fresh `Conditional`
     /// prompt.
-    fn finish_or_continue(&mut self, rule: ConditionalRule) -> ProcessResult {
+    fn finish_or_continue(&mut self, rule: ConditionalRule, lang: &dyn Language) -> ProcessResult {
         match rule.applicability() {
             Applicability::Applies => {
-                let response = realize_verdict(&rule, true);
+                let response = realize_verdict(&rule, true, lang);
                 minimal_result(
                     response,
                     ChatOutcome::RuleResolved {
@@ -166,7 +166,7 @@ impl ChatSession {
                 )
             }
             Applicability::DoesNotApply => {
-                let response = realize_verdict(&rule, false);
+                let response = realize_verdict(&rule, false, lang);
                 minimal_result(
                     response,
                     ChatOutcome::RuleResolved {
@@ -176,7 +176,7 @@ impl ChatSession {
                 )
             }
             Applicability::Indeterminate { missing } => {
-                let response = realize_awaiting_fact(&rule, &missing);
+                let response = realize_awaiting_fact(&rule, &missing, lang);
                 self.pending = Some(PendingRule {
                     rule: rule.clone(),
                     missing: missing.clone(),
@@ -202,7 +202,11 @@ fn citation_of(rule: &ConditionalRule) -> String {
         .unwrap_or_default()
 }
 
-fn realize_awaiting_fact(rule: &ConditionalRule, missing: &NonEmpty<AppliedElement>) -> String {
+fn realize_awaiting_fact(
+    rule: &ConditionalRule,
+    missing: &NonEmpty<AppliedElement>,
+    lang: &dyn Language,
+) -> String {
     let presentation = ConditionalPresentation {
         rule_name: rule.term.name.text.clone(),
         citation: citation_of(rule),
@@ -214,10 +218,10 @@ fn realize_awaiting_fact(rule: &ConditionalRule, missing: &NonEmpty<AppliedEleme
     };
     let content =
         ResponseContent::new(ResponseFrame::RuleAwaitingFact).with_conditional(presentation);
-    realize::realize(&content)
+    realize::realize(&content, lang)
 }
 
-fn realize_verdict(rule: &ConditionalRule, applies: bool) -> String {
+fn realize_verdict(rule: &ConditionalRule, applies: bool, lang: &dyn Language) -> String {
     let presentation = RuleVerdictPresentation {
         rule_name: rule.term.name.text.clone(),
         citation: citation_of(rule),
@@ -229,7 +233,7 @@ fn realize_verdict(rule: &ConditionalRule, applies: bool) -> String {
         ResponseFrame::RuleDoesNotApply
     };
     let content = ResponseContent::new(frame).with_verdict(presentation);
-    realize::realize(&content)
+    realize::realize(&content, lang)
 }
 
 /// A `ProcessResult` for a resume-turn — no chart parse happened (the input

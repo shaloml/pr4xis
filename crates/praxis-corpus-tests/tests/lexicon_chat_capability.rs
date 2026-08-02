@@ -91,7 +91,7 @@ fn every_lexicon_gloss_defines_and_every_hypernym_edge_affirms() {
     let generator = ComposedReasoner::new(english_sample_static(), lexicons.clone());
     // The ANSWERING composition: what the CLI/wasm hosts actually run.
     let production = ComposedReasoner::new(english, lexicons.clone());
-    let frames = Frames::from_realization();
+    let frames = Frames::for_language(english);
 
     // The suite's own floor, derived from the loaded archives (never a
     // hand-pinned count): one define case per lexicon Concept node, and at

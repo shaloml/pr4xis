@@ -503,6 +503,57 @@ pub mod svo {
         LambekType::right_div(LambekType::n(), LambekType::n())
     }
 
+    /// POSTnominal attributive adjective: `N\N` — the mirror image of
+    /// [`adjective`], for a language whose attributive adjective FOLLOWS its
+    /// noun and therefore takes it on the LEFT. Modern Hebrew "כלב גדול"
+    /// ("dog big" = "a big dog") is the case this exists for: Glinert (1989),
+    /// *The Grammar of Modern Hebrew*, Cambridge University Press, §3.1
+    /// (attributive adjectives follow the head noun and agree with it);
+    /// Coffin & Bolozky (2005), *A Reference Grammar of Modern Hebrew*,
+    /// Cambridge University Press, ch. on the adjective phrase. Dryer (2013),
+    /// *WALS* ch. 87 "Order of Adjective and Noun", records Noun-Adjective as
+    /// the majority order cross-linguistically — so this is a coordinate of
+    /// the grammar, selected per language through
+    /// [`Language::adjective_type`](crate::cognitive::linguistics::language::Language::adjective_type),
+    /// not an exception to an English norm.
+    ///
+    /// STRUCTURALLY IDENTICAL to no other category in this module: `N\N` is
+    /// the one left-dividing noun-modifier slot, disjoint from
+    /// [`reduced_relative_postmodifier`]'s `NP\NP`.
+    pub fn adjective_postnominal() -> LambekType {
+        LambekType::left_div(LambekType::n(), LambekType::n())
+    }
+
+    /// Sentence-initial POLAR (yes/no) interrogative particle over two bare
+    /// nouns: `(S[q]/N)/N` — Hebrew "האם" in "האם חתול חיה" ("is a cat an
+    /// animal?").
+    ///
+    /// The same SHAPE as [`question_copula`] but over `N` rather than `NP`:
+    /// a language that marks the polar question with a PARTICLE and leaves
+    /// the present-tense copula covert (Glinert 1989 §14.1 — האם is the
+    /// formal yes/no question marker; the present-tense copular clause is
+    /// verbless, §5.1) has no article to lift its bare nouns to `NP` with, so
+    /// the particle selects `N` directly. It yields the SAME flat `S[q]`
+    /// [`question_copula`] does, which is what the answer layer's
+    /// `is_a(child, parent)` check consumes — one question category, two
+    /// morphosyntactic routes to it.
+    pub fn polar_question_particle() -> LambekType {
+        LambekType::right_div(LambekType::right_div(LambekType::q(), noun()), noun())
+    }
+
+    /// DEFINITIONAL wh-question word over a bare noun: `S[wq]/N` — Hebrew
+    /// "מה"/"מי" in "מה כלב" / "מה זה כלב" ("what is a dog?").
+    ///
+    /// The bare-`N` counterpart of [`wh_what`], for the same reason
+    /// [`polar_question_particle`] is [`question_copula`]'s: with a covert
+    /// present-tense copula there is no `NP\S` predicate for the wh word to
+    /// take, only the bare noun itself. The single noun argument is what
+    /// routes the answer layer to the definition branch rather than the
+    /// two-place is-a check.
+    pub fn definitional_wh() -> LambekType {
+        LambekType::right_div(LambekType::wq(), noun())
+    }
+
     /// Nominal premodifier (bare noun functioning attributively): N/N —
     /// "consultation" in "consultation services", "program" is the head (not
     /// the modifier) in "PCA program". Levi (1978), *The Syntax and Semantics

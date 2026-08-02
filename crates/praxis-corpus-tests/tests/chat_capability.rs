@@ -179,7 +179,7 @@ fn corpus_breakdown() -> &'static pr4xis_chat::capability::FailureBreakdown {
         let wn = load_wordnet_corpus();
         require(wn.english(), "english_wordnet");
         let english = english_loaded();
-        let frames = Frames::from_realization();
+        let frames = Frames::for_language(english);
         evaluate_parallel(
             english,
             || build_reasoner(english),

@@ -4,14 +4,14 @@ use pr4xis::ontology::meta::OntologyName;
 pub use pr4xis::ontology::meta::Provenance;
 pub use pr4xis::ontology::meta::Provenance as RelationshipMeta;
 use pr4xis_domains::cognitive::cognition::epistemics;
+#[cfg(test)]
+use pr4xis_domains::cognitive::linguistics::english::english_sample;
 use pr4xis_domains::cognitive::linguistics::english::{
-    ConceptId, Lexicon, LexicalReasoner, word_sense,
+    ConceptId, LexicalReasoner, Lexicon, word_sense,
 };
 use pr4xis_domains::cognitive::linguistics::english::{
     english_from_wordnet, english_sample_static,
 };
-#[cfg(test)]
-use pr4xis_domains::cognitive::linguistics::english::english_sample;
 use pr4xis_domains::cognitive::linguistics::lambek::{
     ExpressionUse, ReductionResult, TypedToken, montague, reduce::chart_reduce, tokenize,
 };
@@ -425,7 +425,7 @@ fn check_presupposed_clause(
     else {
         return None;
     };
-    let result = answer_statement(reasoner, predicate, arguments);
+    let result = answer_statement(reasoner, lang, predicate, arguments);
     match &result.taxonomy_checked {
         Some((_, _, false)) => Some(result),
         _ => None,
@@ -710,7 +710,7 @@ pub fn process_with_reasoner(
     } else if is_self_referential(&ont_tokens, reasoner) {
         answer_self_referential(lang, &ont_tokens)
     } else if is_phatic_turn {
-        answer_phatic()
+        answer_phatic(lang)
     } else {
         match &meaning {
             montague::Sem::Question {
@@ -721,14 +721,14 @@ pub fn process_with_reasoner(
             montague::Sem::Prop {
                 predicate,
                 arguments,
-            } => answer_statement(reasoner, predicate, arguments),
+            } => answer_statement(reasoner, lang, predicate, arguments),
             _ => attempt_partial_understanding(reasoner, lang, &tokens, &reduction, &meaning),
         }
     };
     let response_result =
-        decline_if_an_unresolved_acronym_was_ignored(reasoner, input, response_result);
+        decline_if_an_unresolved_acronym_was_ignored(reasoner, lang, input, response_result);
     let response_result =
-        widen_definiendum_if_compound_available(reasoner, &tokens, response_result);
+        widen_definiendum_if_compound_available(reasoner, lang, &tokens, response_result);
 
     // Build the trace by threading TracedPipeline<()> through each stage.
     // `.tell()` is the writer monad's log-append operation; each call concatenates
@@ -1119,7 +1119,21 @@ fn is_nominal_token(t: &TypedToken, en: &dyn LexicalReasoner) -> bool {
             && (!en.lookup(&t.word).is_empty() || !en.lookup_case_folded(&t.word).is_empty()))
 }
 
-fn noun_phrase_heads<'a>(tokens: &'a [TypedToken], en: &dyn LexicalReasoner) -> Vec<&'a str> {
+fn noun_phrase_heads<'a>(
+    tokens: &'a [TypedToken],
+    en: &dyn LexicalReasoner,
+    lang: &dyn Language,
+) -> Vec<&'a str> {
+    // Run-collapsing presumes an adjacent nominal run is ONE compound noun
+    // phrase with one head. That is right for English, and wrong for a
+    // language whose present-tense copular clause is VERBLESS (Stassen 1997
+    // ch. 3): there "כלב יונק" is two nominals in a PREDICATION, and
+    // collapsing them to the run's head would throw away the very pair the
+    // taxonomy explorer exists to compare. Such a language keeps each
+    // nominal as its own head; the construct-state (compound) reading of the
+    // same string then degrades to per-noun sense enumeration rather than a
+    // fabricated compound — a loss of precision, never of honesty.
+    let collapse_runs = !lang.has_verbless_copular_clause();
     let mut seen_concepts: Vec<ConceptId> = Vec::new();
     let mut heads: Vec<&str> = Vec::new();
     let mut i = 0;
@@ -1133,6 +1147,10 @@ fn noun_phrase_heads<'a>(tokens: &'a [TypedToken], en: &dyn LexicalReasoner) -> 
         while j < tokens.len() && is_nominal_token(&tokens[j], en) {
             if tokens[j].lambek_type.is_noun() {
                 head_idx = Some(j);
+            }
+            if !collapse_runs {
+                j += 1;
+                break;
             }
             j += 1;
         }
@@ -1708,6 +1726,19 @@ fn unresolved_definitional_subject_compound(
     tokens: &[TypedToken],
 ) -> Option<String> {
     use pr4xis_domains::cognitive::linguistics::lambek::types::svo;
+    // In a language whose present-tense copular clause is VERBLESS (Stassen
+    // 1997 ch. 3; Hebrew "כלב יונק" = "a dog is a mammal"), a PREDICATE-LESS
+    // token stream is not evidence of a noun phrase at all — it is equally a
+    // complete clause. `is_what_copula_question`'s `has_no_predicate` limb
+    // presumes otherwise, so this whole closure (which exists to abstain over
+    // a compound NAME the sources never define) would misfire on an ordinary
+    // predication. The taxonomy explorer downstream answers it from the
+    // ontology's own edges, or degrades to sense enumeration — either way
+    // asserting only what is loaded, which is the same honesty this closure
+    // protects. A no-op for English, whose flag is the default `false`.
+    if lang.has_verbless_copular_clause() {
+        return None;
+    }
     if !is_what_copula_question(en, lang, tokens) {
         return None;
     }
@@ -1817,8 +1848,11 @@ fn attempt_partial_understanding(
                 };
                 let content = ResponseContent::new(ResponseFrame::RuleAwaitingFact)
                     .with_conditional(presentation);
-                return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
-                    .with_conditional(Some((rule, missing)));
+                return trace_impls::ResponseResult::new(
+                    content.frame,
+                    realize::realize(&content, lang),
+                )
+                .with_conditional(Some((rule, missing)));
             }
             // Applies/DoesNotApply: no producer populates these yet (mirrors
             // `answer_question`'s own not-yet-reachable note) — fall through
@@ -1831,7 +1865,7 @@ fn attempt_partial_understanding(
         use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{self, ResponseContent};
         use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
         let content = ResponseContent::new(ResponseFrame::AdmitLimitation).with_entity(&object);
-        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
             .with_entities_found(vec![object]);
     }
 
@@ -1995,6 +2029,7 @@ fn attempt_partial_understanding(
                 used_frame = ResponseFrame::UnknownVocabulary;
                 realize::realize(
                     &ResponseContent::new(ResponseFrame::UnknownVocabulary).with_entity(&compound),
+                    lang,
                 )
             } else if content_entities.len() == 1
                 && !has_scope_predicate_token
@@ -2002,7 +2037,7 @@ fn attempt_partial_understanding(
                 && !has_modal_or_descriptive_predicate(lang, tokens)
             {
                 let definiendum = widen_definiendum_to_compound(tokens, content_entities[0], en);
-                let answer = define_word(en, &definiendum);
+                let answer = define_word(en, lang, &definiendum);
                 definitional_reasoned_over = answer.reasoned_over;
                 definition_provenance = answer.authored_from;
                 answer.text
@@ -2017,7 +2052,7 @@ fn attempt_partial_understanding(
                 // collapses each nominal-compound run to its own head (see
                 // its doc comment) so a single unparsed multi-word compound
                 // never reads as several independently comparable nouns.
-                let nouns: Vec<&str> = noun_phrase_heads(tokens, en);
+                let nouns: Vec<&str> = noun_phrase_heads(tokens, en, lang);
                 // `explore_concepts`'s own documented use case is a bare
                 // taxonomic comparison the chart failed to parse ("is a
                 // seal a mammal?") — a sentence with neither an Adjective
@@ -2033,7 +2068,7 @@ fn attempt_partial_understanding(
                 // on POS tags (OLiA, Chiarcos & Sukhareva 2015), never a
                 // word list.
                 if nouns.len() >= 2 && !has_modal_or_descriptive_predicate(lang, tokens) {
-                    explore_concepts(en, &nouns)
+                    explore_concepts(en, lang, &nouns)
                 } else {
                     // Neither a single definiendum nor a clean taxonomic
                     // comparison: `SuggestInterpretation`'s "did you mean"
@@ -2062,7 +2097,7 @@ fn attempt_partial_understanding(
                     for w in &nouns {
                         content = content.with_entity(w);
                     }
-                    realize::realize(&content)
+                    realize::realize(&content, lang)
                 }
             }
         }
@@ -2071,7 +2106,7 @@ fn attempt_partial_understanding(
             for w in &unknown_words {
                 content = content.with_entity(w);
             }
-            realize::realize(&content)
+            realize::realize(&content, lang)
         }
         epistemics::EpistemicConcept::KnownKnown => {
             // By construction, `_meaning` here is NEITHER `Sem::Question` nor
@@ -2119,10 +2154,10 @@ fn attempt_partial_understanding(
             for w in &content_entities {
                 content = content.with_entity(w);
             }
-            realize::realize(&content)
+            realize::realize(&content, lang)
         }
         epistemics::EpistemicConcept::UnknownUnknown => {
-            realize::realize(&ResponseContent::new(frame))
+            realize::realize(&ResponseContent::new(frame), lang)
         }
     };
 
@@ -2269,7 +2304,7 @@ fn answer_self_referential(
             .collect();
         let content =
             ResponseContent::new(ResponseFrame::AssertKnowledge).with_capabilities(capabilities);
-        realize::realize(&content)
+        realize::realize(&content, lang)
     } else {
         eigenform.present().to_json()
     };
@@ -2368,11 +2403,11 @@ fn is_phatic(
 /// realize_phatic_return`'s own doc). The only response frame reached
 /// directly from a Jakobson-Phatic classification rather than an epistemic
 /// state: there is no proposition here to be known or unknown.
-fn answer_phatic() -> trace_impls::ResponseResult {
+fn answer_phatic(lang: &dyn Language) -> trace_impls::ResponseResult {
     use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{self, ResponseContent};
     use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
     let content = ResponseContent::new(ResponseFrame::PhaticReturn);
-    trace_impls::ResponseResult::new(content.frame, realize::realize(&content)).grounded(true)
+    trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang)).grounded(true)
 }
 
 /// The LOADED ontologies the given concepts belong to, deduped (doc §2.3 — the
@@ -2743,7 +2778,7 @@ pub fn answer_question(
             ResponseContent::new(ResponseFrame::RuleAwaitingFact).with_conditional(presentation);
         // TODO: wire `reasoned_over` to the loaded rule corpus's OntologyName once
         // a real rule-extraction producer lands (task following #20).
-        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
             .with_conditional(Some((rule, missing)));
         // Applies/DoesNotApply (unreachable here, the outer `if` already
         // filtered to Indeterminate): no producer populates Satisfied/
@@ -2779,10 +2814,22 @@ pub fn answer_question(
     // `argument_name`'s one production call site, rather than inside
     // `Sem::argument_name` itself (a pure structural accessor with no
     // reasoner access).
+    // …and the QUESTION WORD itself is never one of its own arguments. A
+    // one-slot wh category (`S[wq]/N`, `svo::definitional_wh`) keeps its own
+    // surface as the function body, so the wh word can come back out of
+    // `argument_name` as a "queried entity". Harmless where the wh surface is
+    // closed-class only, but Hebrew's מי ("who") is a HOMOGRAPH of the
+    // content word מי ("water") — without this it would be looked up and
+    // defined as the thing asked about. Excluding any entity equal to the
+    // predicate is exact (a word cannot be both the question and its answer)
+    // and needs no lexicon query, so it never over-excludes the way a
+    // `lookup`-membership gate would (the very gate this block's own comment
+    // above explains the entity extraction must NOT use).
     let entities: Vec<String> = entity_leaves
         .iter()
         .filter_map(|leaf| leaf.argument_name())
         .filter(|name| !en.is_pronoun(name))
+        .filter(|name| name.as_str() != predicate)
         .collect();
 
     // A COMPARISON-RELATION question ("what is the difference between X
@@ -2820,10 +2867,13 @@ pub fn answer_question(
         }
         if any_definition {
             let reasoned_over = loaded_ontologies_of(en, &resolved_ids);
-            return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
-                .with_entities_found(names)
-                .grounded(true)
-                .with_reasoned_over(reasoned_over);
+            return trace_impls::ResponseResult::new(
+                content.frame,
+                realize::realize(&content, lang),
+            )
+            .with_entities_found(names)
+            .grounded(true)
+            .with_reasoned_over(reasoned_over);
         }
         // Every named term failed to resolve to a loaded concept — fall
         // through to the ordinary `entities`/`entity_leaves`-driven
@@ -2902,15 +2952,20 @@ pub fn answer_question(
             } => {
                 let (response, deferred) = build_taxonomy_response(
                     en,
+                    lang,
                     AnsweredRelation {
                         connective: en.surface_for_relation(&kind).as_deref(),
                         kind_name: &kind.name,
                     },
                     chain,
-                    child,
-                    parent,
-                    child_id,
-                    parent_id,
+                    RelationEnd {
+                        word: child,
+                        id: child_id,
+                    },
+                    RelationEnd {
+                        word: parent,
+                        id: parent_id,
+                    },
                 );
                 return trace_impls::ResponseResult::new(ResponseFrame::AssertKnowledge, response)
                     .with_entities_found(entities.clone())
@@ -2925,7 +2980,7 @@ pub fn answer_question(
                 let connective = en.surface_for_relation(&kind);
                 return trace_impls::ResponseResult::new(
                     ResponseFrame::AssertKnowledge,
-                    realize::realize_negation(child, parent, connective.as_deref()),
+                    realize::realize_negation(child, parent, connective.as_deref(), lang),
                 )
                 .with_entities_found(entities.clone())
                 .with_taxonomy_checked(Some((child.clone(), parent.clone(), false)))
@@ -2953,10 +3008,13 @@ pub fn answer_question(
                     Some(conn) => content.with_predicate(&conn),
                     None => content,
                 };
-                return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
-                    .with_entities_found(entities.clone())
-                    .with_taxonomy_checked(Some((child.clone(), parent.clone(), false)))
-                    .with_reasoned_over(reasoned_over);
+                return trace_impls::ResponseResult::new(
+                    content.frame,
+                    realize::realize(&content, lang),
+                )
+                .with_entities_found(entities.clone())
+                .with_taxonomy_checked(Some((child.clone(), parent.clone(), false)))
+                .with_reasoned_over(reasoned_over);
             }
             RelationalVerdict::Unresolved => {
                 // One or both surfaces didn't resolve — fall through to the
@@ -3048,7 +3106,7 @@ pub fn answer_question(
             // Provenance comes back WITH the answer (see [`DefinitionAnswer`]) —
             // the concept channel this branch used to compute here, plus the
             // statutory channel only `define_word` can see.
-            let answer = define_word(en, &entities[0]);
+            let answer = define_word(en, lang, &entities[0]);
             return trace_impls::ResponseResult::new(ResponseFrame::AssertKnowledge, answer.text)
                 .with_entities_found(entities)
                 .grounded(true)
@@ -3133,7 +3191,7 @@ pub fn answer_question(
             && !has_deontic_or_descriptive_marker(lang, tokens, &[entities[0].as_str()])
             && who_predication_identifies_the_entity(lang, tokens, &entities[0])
         {
-            let answer = define_word(en, &entities[0]);
+            let answer = define_word(en, lang, &entities[0]);
             return trace_impls::ResponseResult::new(ResponseFrame::AssertKnowledge, answer.text)
                 .with_entities_found(entities)
                 .grounded(true)
@@ -3151,8 +3209,11 @@ pub fn answer_question(
         if !ids.is_empty() {
             let content =
                 ResponseContent::new(ResponseFrame::AdmitLimitation).with_entity(&entities[0]);
-            return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
-                .with_entities_found(entities);
+            return trace_impls::ResponseResult::new(
+                content.frame,
+                realize::realize(&content, lang),
+            )
+            .with_entities_found(entities);
         }
         // Unresolved: fall through to the honest UnknownVocabulary path below.
     }
@@ -3216,10 +3277,10 @@ pub fn answer_question(
         for e in &known_entities {
             admit = admit.with_entity(e);
         }
-        return trace_impls::ResponseResult::new(admit.frame, realize::realize(&admit))
+        return trace_impls::ResponseResult::new(admit.frame, realize::realize(&admit, lang))
             .with_entities_found(entities);
     }
-    trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+    trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
         .with_entities_found(entities)
 }
 
@@ -3286,6 +3347,7 @@ fn is_initialism_of(acronym: &str, phrase: &str) -> bool {
 
 fn decline_if_an_unresolved_acronym_was_ignored(
     en: &dyn LexicalReasoner,
+    lang: &dyn Language,
     input: &str,
     result: trace_impls::ResponseResult,
 ) -> trace_impls::ResponseResult {
@@ -3341,7 +3403,7 @@ fn decline_if_an_unresolved_acronym_was_ignored(
     use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{self, ResponseContent};
     use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
     let content = ResponseContent::new(ResponseFrame::UnknownVocabulary).with_entity(&acronym);
-    trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+    trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
         .with_entities_found(vec![acronym])
 }
 
@@ -3372,6 +3434,7 @@ fn decline_if_an_unresolved_acronym_was_ignored(
 /// can only add precision, never fabricate one.
 fn widen_definiendum_if_compound_available(
     en: &dyn LexicalReasoner,
+    lang: &dyn Language,
     tokens: &[TypedToken],
     result: trace_impls::ResponseResult,
 ) -> trace_impls::ResponseResult {
@@ -3394,7 +3457,7 @@ fn widen_definiendum_if_compound_available(
     // different sources — `..result` would carry forward the pre-widening
     // provenance, crediting whatever the bare head resolved to for text it did
     // not produce. Both halves of the answer are replaced together.
-    let answer = define_word(en, &widened);
+    let answer = define_word(en, lang, &widened);
     trace_impls::ResponseResult {
         response: answer.text,
         entities_found: vec![widened],
@@ -3406,6 +3469,7 @@ fn widen_definiendum_if_compound_available(
 
 pub fn answer_statement(
     en: &dyn LexicalReasoner,
+    lang: &dyn Language,
     predicate: &str,
     arguments: &[montague::Sem],
 ) -> trace_impls::ResponseResult {
@@ -3443,7 +3507,7 @@ pub fn answer_statement(
     // shape isn't a clean definitional query" case.
     let pronoun_subject_dropped = arguments.len() > entities.len();
     if entities.len() == 1 && !pronoun_subject_dropped && !en.lookup(&entities[0]).is_empty() {
-        let answer = define_word(en, &entities[0]);
+        let answer = define_word(en, lang, &entities[0]);
         return trace_impls::ResponseResult::new(ResponseFrame::AssertKnowledge, answer.text)
             .with_entities_found(entities)
             .grounded(true)
@@ -3472,7 +3536,7 @@ pub fn answer_statement(
         if let Some(e) = entities.first() {
             content = content.with_entity(e);
         }
-        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
             .with_entities_found(entities);
     }
 
@@ -3508,17 +3572,20 @@ pub fn answer_statement(
                 for e in &entities {
                     content = content.with_entity(e);
                 }
-                return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
-                    .with_entities_found(entities.clone())
-                    .with_taxonomy_checked(Some((child.clone(), parent.clone(), true)))
-                    .grounded(true)
-                    .with_reasoned_over(reasoned_over);
+                return trace_impls::ResponseResult::new(
+                    content.frame,
+                    realize::realize(&content, lang),
+                )
+                .with_entities_found(entities.clone())
+                .with_taxonomy_checked(Some((child.clone(), parent.clone(), true)))
+                .grounded(true)
+                .with_reasoned_over(reasoned_over);
             }
             RelationalVerdict::False { reasoned_over } => {
                 let connective = en.surface_for_relation(&kind);
                 return trace_impls::ResponseResult::new(
                     ResponseFrame::AssertKnowledge,
-                    realize::realize_negation(child, parent, connective.as_deref()),
+                    realize::realize_negation(child, parent, connective.as_deref(), lang),
                 )
                 .with_entities_found(entities.clone())
                 .with_taxonomy_checked(Some((child.clone(), parent.clone(), false)))
@@ -3533,10 +3600,13 @@ pub fn answer_statement(
                     Some(conn) => content.with_predicate(&conn),
                     None => content,
                 };
-                return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
-                    .with_entities_found(entities.clone())
-                    .with_taxonomy_checked(Some((child.clone(), parent.clone(), false)))
-                    .with_reasoned_over(reasoned_over);
+                return trace_impls::ResponseResult::new(
+                    content.frame,
+                    realize::realize(&content, lang),
+                )
+                .with_entities_found(entities.clone())
+                .with_taxonomy_checked(Some((child.clone(), parent.clone(), false)))
+                .with_reasoned_over(reasoned_over);
             }
             RelationalVerdict::Unresolved => {
                 // One or both surfaces didn't resolve — fall through to the
@@ -3594,7 +3664,7 @@ pub fn answer_statement(
         for e in &unresolved {
             content = content.with_entity(e);
         }
-        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+        return trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
             .with_entities_found(entities);
     }
 
@@ -3606,7 +3676,7 @@ pub fn answer_statement(
     if entities.is_empty() {
         return trace_impls::ResponseResult::new(
             ResponseFrame::AdmitLimitation,
-            realize::realize(&ResponseContent::new(ResponseFrame::AdmitLimitation)),
+            realize::realize(&ResponseContent::new(ResponseFrame::AdmitLimitation), lang),
         )
         .with_entities_found(entities);
     }
@@ -3633,7 +3703,7 @@ pub fn answer_statement(
     if has_composite_entity {
         return trace_impls::ResponseResult::new(
             ResponseFrame::AdmitLimitation,
-            realize::realize(&ResponseContent::new(ResponseFrame::AdmitLimitation)),
+            realize::realize(&ResponseContent::new(ResponseFrame::AdmitLimitation), lang),
         )
         .with_entities_found(entities);
     }
@@ -3642,7 +3712,7 @@ pub fn answer_statement(
     for e in &entities {
         content = content.with_entity(e);
     }
-    trace_impls::ResponseResult::new(content.frame, realize::realize(&content))
+    trace_impls::ResponseResult::new(content.frame, realize::realize(&content, lang))
         .with_entities_found(entities)
         .grounded(true)
 }
@@ -3687,6 +3757,7 @@ impl pr4xis::ontology::Axiom for DefiniendumIsALexicalUnit {
         );
         let gap_naming = realize::realize(
             &ResponseContent::new(ResponseFrame::UnknownVocabulary).with_entity("dog cat"),
+            english,
         );
         let question = montague::Sem::Question {
             predicate: "what".into(),
@@ -3861,7 +3932,7 @@ impl pr4xis::ontology::Axiom for DefineEnumeratesTheLoadedSenseInventory {
         };
         let english = english_from_wordnet(&wn);
 
-        let defined = define_word(&english, "bank").text;
+        let defined = define_word(&english, &english, "bank").text;
         let glosses = [
             "sloping land beside a body of water",
             "a financial institution that accepts deposits",
@@ -4927,7 +4998,7 @@ pub struct DefinitionAnswer {
     pub authored_from: Vec<DefinitionProvenance>,
 }
 
-pub fn define_word(en: &dyn LexicalReasoner, word: &str) -> DefinitionAnswer {
+pub fn define_word(en: &dyn LexicalReasoner, lang: &dyn Language, word: &str) -> DefinitionAnswer {
     use pr4xis_domains::cognitive::linguistics::pragmatics::realize::{self, ResponseContent};
     use pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame;
 
@@ -4957,7 +5028,7 @@ pub fn define_word(en: &dyn LexicalReasoner, word: &str) -> DefinitionAnswer {
         // An abstention rests on nothing, so it credits nothing — the honest
         // empty union, not a silent inheritance of whatever the caller held.
         return DefinitionAnswer {
-            text: realize::realize(&content),
+            text: realize::realize(&content, lang),
             reasoned_over: Vec::new(),
             authored_from: Vec::new(),
         };
@@ -5039,7 +5110,7 @@ pub fn define_word(en: &dyn LexicalReasoner, word: &str) -> DefinitionAnswer {
         emitted.push(def);
     }
     DefinitionAnswer {
-        text: realize::realize(&content),
+        text: realize::realize(&content, lang),
         reasoned_over,
         authored_from,
     }
@@ -5078,6 +5149,18 @@ struct AnsweredRelation<'a> {
     kind_name: &'a str,
 }
 
+/// One END of the answered relation — the surface the turn names it by and the
+/// concept it resolved to. Bundled for the same reason [`AnsweredRelation`]
+/// bundles its two fields: both describe the SAME concept, so the realizer
+/// takes each end as one argument rather than two parallel positional pairs
+/// that a caller could silently cross.
+struct RelationEnd<'a> {
+    /// The surface as the turn spelled it — what gets realized back.
+    word: &'a str,
+    /// The concept that surface resolved to — what gets reasoned over.
+    id: pr4xis_domains::cognitive::linguistics::english::ConceptId,
+}
+
 /// Build a taxonomy response following the NLG pipeline.
 ///
 /// Reiter & Dale (2000):
@@ -5087,6 +5170,7 @@ struct AnsweredRelation<'a> {
 /// 4. Realization — compose through grammar
 fn build_taxonomy_response(
     en: &dyn LexicalReasoner,
+    lang: &dyn Language,
     relation: AnsweredRelation<'_>,
     // The ORDERED evidence chain `[child, …, parent]` along the answered relation,
     // pre-resolved by the caller from the typed kind via `relation_chain` (the chat
@@ -5094,11 +5178,11 @@ fn build_taxonomy_response(
     // Parthood the part-of chain (`subsection → section → title`). `None`/short
     // degrades to the endpoints — never re-derived here.
     relation_chain: Option<Vec<pr4xis_domains::cognitive::linguistics::english::ConceptId>>,
-    child_word: &str,
-    parent_word: &str,
-    child_id: pr4xis_domains::cognitive::linguistics::english::ConceptId,
-    parent_id: pr4xis_domains::cognitive::linguistics::english::ConceptId,
+    child: RelationEnd<'_>,
+    parent: RelationEnd<'_>,
 ) -> (String, Option<String>) {
+    let (child_word, child_id) = (child.word, child.id);
+    let (parent_word, parent_id) = (parent.word, parent.id);
     use pr4xis_domains::cognitive::linguistics::pragmatics::realize;
 
     // ---- Stage 1: Content Determination ----
@@ -5164,11 +5248,14 @@ fn build_taxonomy_response(
 
     let mut sections = Vec::new();
 
-    // Nucleus: the direct assertion — phrased with the relation's loaded connective
-    // ("a subsection is part of a section" for Parthood; "is a" for Subsumption).
+    // Nucleus: the direct assertion — phrased with the relation's loaded
+    // connective ("a subsection is part of a section" for Parthood; "is a"
+    // for Subsumption) and the ACTIVE LANGUAGE's affirmation marker ("Yes. a
+    // dog is a mammal." / "כן. כלב הוא יונק."), never an English literal.
     sections.push(format!(
-        "Yes. {}.",
-        realize::sentence_relation(child_word, parent_word, relation.connective)
+        "{} {}.",
+        lang.affirmation_marker(),
+        realize::sentence_relation(child_word, parent_word, relation.connective, lang)
     ));
 
     // Evidence: HOW — the relation chain explains the connection, each rung
@@ -5182,6 +5269,7 @@ fn build_taxonomy_response(
                 chain_labels[i],
                 chain_labels[i + 1],
                 relation.connective,
+                lang,
             ));
         }
         let mut evidence = evidence_parts.join(", and ");
@@ -5321,7 +5409,7 @@ impl pr4xis::ontology::Axiom for ChatExplorationEnumeratesTheLoadedInventory {
 
         // Property 1: single-word exploration realizes BOTH of `seal`'s
         // senses, not just the first-listed (device) one.
-        let seal_only = explore_concepts(&english, &["seal"]);
+        let seal_only = explore_concepts(&english, &english, &["seal"]);
         let both_seal_senses = seal_only.contains("a device for stamping a design")
             && seal_only.contains("an aquatic mammal with flippers");
 
@@ -5329,7 +5417,7 @@ impl pr4xis::ontology::Axiom for ChatExplorationEnumeratesTheLoadedInventory {
         // (animal) to relate it to `mammal`, even though the FIRST sense
         // (device) has no such relation — proving the check is no longer
         // `ids1.first()`-only.
-        let seal_mammal = explore_concepts(&english, &["seal", "mammal"]);
+        let seal_mammal = explore_concepts(&english, &english, &["seal", "mammal"]);
         let found_via_second_sense = seal_mammal.to_lowercase().contains("seal")
             && seal_mammal.to_lowercase().contains("mammal");
 
@@ -5343,12 +5431,17 @@ impl pr4xis::ontology::Axiom for ChatExplorationEnumeratesTheLoadedInventory {
         let animal_id = *english.lookup("animal").first().expect("animal resolves");
         let (taxonomy, deferred) = build_taxonomy_response(
             &english,
+            &english,
             relation,
             Some(vec![mammal_id, animal_id]),
-            "mammal",
-            "animal",
-            mammal_id,
-            animal_id,
+            RelationEnd {
+                word: "mammal",
+                id: mammal_id,
+            },
+            RelationEnd {
+                word: "animal",
+                id: animal_id,
+            },
         );
         // "Realized" means present SOMEWHERE on the turn's wire — the
         // primary response OR the deferred elaboration (Grice's Quantity
@@ -5382,7 +5475,7 @@ pr4xis::register_axiom!(ChatExplorationEnumeratesTheLoadedInventory, constructor
 /// relationships between concepts — common ancestors, is-a chains,
 /// shared properties. This is metacognition: instead of guessing
 /// "did you mean is X a Y?", explore and report what we actually know.
-fn explore_concepts(en: &dyn LexicalReasoner, words: &[&str]) -> String {
+fn explore_concepts(en: &dyn LexicalReasoner, lang: &dyn Language, words: &[&str]) -> String {
     use pr4xis_domains::cognitive::linguistics::pragmatics::realize;
 
     let mut lines = Vec::new();
@@ -5442,7 +5535,7 @@ fn explore_concepts(en: &dyn LexicalReasoner, words: &[&str]) -> String {
             if !chain.is_empty() {
                 // Generate "word is a X → Y → Z" through grammar
                 let first = &chain[0];
-                let copula = realize::sentence_copula(&label, first);
+                let copula = realize::sentence_copula(&label, first, lang);
                 if chain.len() > 1 {
                     lines.push(format!("  {copula} → {}", chain[1..].join(" → ")));
                 } else {
@@ -5481,7 +5574,7 @@ fn explore_concepts(en: &dyn LexicalReasoner, words: &[&str]) -> String {
                 }
 
                 if let Some((sub, sup)) = is_a_pair {
-                    lines.push(realize::sentence_copula(sub, sup));
+                    lines.push(realize::sentence_copula(sub, sup, lang));
                     continue;
                 }
 
@@ -5493,8 +5586,8 @@ fn explore_concepts(en: &dyn LexicalReasoner, words: &[&str]) -> String {
                     && let Some(c) = en.concept(lca)
                 {
                     let label = c.lemmas().next().unwrap_or_else(|| c.original_id());
-                    let s1 = realize::sentence_copula(w1, label);
-                    let s2 = realize::sentence_copula(w2, label);
+                    let s1 = realize::sentence_copula(w1, label, lang);
+                    let s2 = realize::sentence_copula(w2, label, lang);
                     lines.push(format!("{s1}, and {s2}"));
                 }
             }
@@ -5504,7 +5597,7 @@ fn explore_concepts(en: &dyn LexicalReasoner, words: &[&str]) -> String {
     if lines.is_empty() {
         realize::realize(&realize::ResponseContent::new(
             pr4xis_domains::cognitive::linguistics::pragmatics::response::ResponseFrame::UnknownVocabulary,
-        ))
+        ), lang)
     } else {
         lines.join("\n")
     }
@@ -5835,7 +5928,8 @@ mod tests {
         // (b) The SAME loaded term, but possessive-anchored ("MY employer")
         // — a deictic, asker-specific referent no loaded ontology can
         // resolve, not a category definition. Must keep declining.
-        let personal = process_with_reasoner(composed.substrate(), &composed, "who is my employer?");
+        let personal =
+            process_with_reasoner(composed.substrate(), &composed, "who is my employer?");
         assert!(
             matches!(personal.outcome, ChatOutcome::Abstained { .. }),
             "a possessive-anchored 'who is' must still decline honestly; got {:?} / {:?}",
@@ -6149,6 +6243,7 @@ mod tests {
         .grounded(true);
         let declined = decline_if_an_unresolved_acronym_was_ignored(
             &en,
+            &en,
             "what is the dog of the XYZQ in ABCDEF",
             result,
         );
@@ -6173,7 +6268,7 @@ mod tests {
         )
         .with_entities_found(vec!["xyzq".into()])
         .grounded(true);
-        let kept = decline_if_an_unresolved_acronym_was_ignored(&en, "what is XYZQ", result);
+        let kept = decline_if_an_unresolved_acronym_was_ignored(&en, &en, "what is XYZQ", result);
         assert!(
             kept.from_ontology,
             "the acronym IS the answer's own resolved entity, so it must not be overridden"
@@ -6190,6 +6285,7 @@ mod tests {
             .with_taxonomy_checked(Some(("dog".into(), "mammal".into(), true)))
             .grounded(true);
         let kept = decline_if_an_unresolved_acronym_was_ignored(
+            &en,
             &en,
             "is a dog a mammal in the XYZQ program",
             result,
@@ -6219,6 +6315,7 @@ mod tests {
         .grounded(true);
         let declined = decline_if_an_unresolved_acronym_was_ignored(
             &en,
+            &en,
             "what is the dog mammal threshold under the XYZQ matrix",
             result,
         );
@@ -6244,6 +6341,7 @@ mod tests {
         )
         .with_entities_found(vec!["zzyzx".into()]);
         let kept = decline_if_an_unresolved_acronym_was_ignored(
+            &en,
             &en,
             "what is zzyzx in the XYZQ program",
             result,
@@ -6313,7 +6411,7 @@ mod tests {
                 lambek_type: svo::noun(),
             },
         ];
-        assert_eq!(noun_phrase_heads(&compound_chain, &en), vec!["gamma"]);
+        assert_eq!(noun_phrase_heads(&compound_chain, &en, &en), vec!["gamma"]);
 
         // "is a alpha a beta" — two SEPARATELY-determined noun phrases,
         // each headed by its own noun: the bare "is X a Y" comparison shape
@@ -6345,7 +6443,10 @@ mod tests {
                 lambek_type: svo::noun(),
             },
         ];
-        assert_eq!(noun_phrase_heads(&comparison, &en), vec!["alpha", "beta"]);
+        assert_eq!(
+            noun_phrase_heads(&comparison, &en, &en),
+            vec!["alpha", "beta"]
+        );
 
         // An attributive adjective inside the compound folds into the SAME
         // run — "big alpha beta" is one NP too, headed by "beta".
@@ -6371,7 +6472,7 @@ mod tests {
                 lambek_type: svo::noun(),
             },
         ];
-        assert_eq!(noun_phrase_heads(&with_adjective, &en), vec!["beta"]);
+        assert_eq!(noun_phrase_heads(&with_adjective, &en, &en), vec!["beta"]);
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -6839,7 +6940,7 @@ mod loaded_corpus_demo {
         );
 
         // `define_word` over the composed reasoner reads the loaded gloss.
-        let defined = define_word(&composed, "title").text;
+        let defined = define_word(&composed, english_sample_static(), "title").text;
         assert!(
             defined.contains(title_gloss().as_str()),
             "define_word must surface the loaded gloss; got: {defined:?}"
@@ -7938,11 +8039,7 @@ mod dependability_demo {
         // Fix 1 (non-legal): the multi-word surface "dormant fault" resolves and
         // the answer renders it — never the Rust identifier "DormantFault". A
         // direct edge DormantFault ⊑ Fault, so a Yes crediting the loaded corpus.
-        let r = process_with_reasoner(
-            &english_sample(),
-            &reasoner(),
-            "is a dormant fault a fault",
-        );
+        let r = process_with_reasoner(&english_sample(), &reasoner(), "is a dormant fault a fault");
         assert_eq!(
             r.outcome,
             ChatOutcome::Answered,
@@ -8026,8 +8123,12 @@ mod dependability_demo {
 
         let gap_naming_composite = realize::realize(
             &ResponseContent::new(ResponseFrame::UnknownVocabulary).with_entity("dog cat"),
+            &english,
         );
-        let general_gap = realize::realize(&ResponseContent::new(ResponseFrame::UnknownVocabulary));
+        let general_gap = realize::realize(
+            &ResponseContent::new(ResponseFrame::UnknownVocabulary),
+            &english,
+        );
 
         assert!(
             !result.from_ontology,
@@ -8845,7 +8946,7 @@ mod statute_definitions_reachability {
     #[test]
     fn define_word_surfaces_the_statutory_definition_with_its_citation() {
         let reasoner = reasoner_with_one_defined_provision();
-        let answer = define_word(&reasoner, "consumer").text;
+        let answer = define_word(&reasoner, english_sample_static(), "consumer").text;
         assert!(
             answer.to_lowercase().contains("natural person"),
             "the live define_word path must surface the statutory gloss; got {answer:?}"
@@ -8871,7 +8972,7 @@ mod statute_definitions_reachability {
     #[test]
     fn a_statutory_definition_credits_the_loaded_title_that_supplied_it() {
         let reasoner = reasoner_with_one_defined_provision();
-        let answer = define_word(&reasoner, "consumer");
+        let answer = define_word(&reasoner, english_sample_static(), "consumer");
         assert!(
             answer.text.contains("/us/usc/t15/s6603/h/6/A"),
             "precondition: the provision's text really is what was answered with; \
@@ -8934,7 +9035,7 @@ mod statute_definitions_reachability {
             reasoner.statute_definitions("dog").is_empty(),
             "precondition: the loaded title defines nothing for this definiendum"
         );
-        let answer = define_word(&reasoner, "dog");
+        let answer = define_word(&reasoner, english_sample_static(), "dog");
         assert!(
             !answer
                 .reasoned_over
@@ -8976,7 +9077,7 @@ mod statute_definitions_reachability {
                 .expect("the registered caregiving lexicon materializes");
         let reasoner = ComposedReasoner::new(english_loaded(), vec![std::rc::Rc::new(onto)]);
 
-        let answer = define_word(&reasoner, "respite care");
+        let answer = define_word(&reasoner, english_sample_static(), "respite care");
         assert!(
             !answer.text.contains("42 USC 300ii(7)"),
             "the recited answer must no longer wear its citation as prose; got {:?}",
@@ -9146,6 +9247,171 @@ mod statute_definitions_reachability {
             "must name the quoted definiendum alone, not concatenated with \
              its head noun; got {:?}",
             result.entities_found
+        );
+    }
+}
+
+/// The Hebrew chat slice (Phase 3, plan §3.5 / Appendix A.5) — the SAME
+/// `process_with_metadata` English rides, over a Hebrew [`Lexicon`]. Nothing
+/// in this module is Hebrew-specific machinery: the pipeline is typed on
+/// `&Lexicon` + `&dyn LexicalReasoner`, and Hebrew is one of each.
+///
+/// The fixture is inline (a 5-synset satellite lexicon whose ilis align with
+/// `english_sample`'s), for the same reason the domains-side Hebrew tests use
+/// one: the real 2.75 MB `omw-he.xml` belongs to the heavy corpus lane, not to
+/// a unit test with a 30 s cap.
+#[cfg(test)]
+mod hebrew_chat {
+    use super::*;
+    use pr4xis_domains::cognitive::linguistics::english::english_sample;
+    use pr4xis_domains::cognitive::linguistics::hebrew::hebrew_from_wordnet_aligned;
+    use pr4xis_domains::social::software::markup::xml::lmf::reader::read_wordnet;
+
+    const HE_LMF: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<LexicalResource>
+  <Lexicon id="test-he" label="Test Hebrew" language="he" email="" license="" version="1.0" url="">
+    <LexicalEntry id="e-kelev-n"><Lemma writtenForm="כֶּלֶב" partOfSpeech="n"/><Sense id="kelev-n-01" synset="s-kelev"/></LexicalEntry>
+    <LexicalEntry id="e-yonek-n"><Lemma writtenForm="יוֹנֵק" partOfSpeech="n"/><Sense id="yonek-n-01" synset="s-yonek"/></LexicalEntry>
+    <LexicalEntry id="e-chaya-n"><Lemma writtenForm="חַיָּה" partOfSpeech="n"/><Sense id="chaya-n-01" synset="s-chaya"/></LexicalEntry>
+    <LexicalEntry id="e-ratz-v"><Lemma writtenForm="רָץ" partOfSpeech="v"/><Sense id="ratz-v-01" synset="s-ratz"/></LexicalEntry>
+    <LexicalEntry id="e-gadol-a"><Lemma writtenForm="גָּדוֹל" partOfSpeech="a"/><Sense id="gadol-a-01" synset="s-gadol"/></LexicalEntry>
+    <Synset id="s-kelev" ili="i1" partOfSpeech="n"><Definition>חיה מבויתת ממשפחת הכלביים</Definition></Synset>
+    <Synset id="s-yonek" ili="i3" partOfSpeech="n"><Definition>בעל חוליות המניק את צאצאיו</Definition></Synset>
+    <Synset id="s-chaya" ili="i4" partOfSpeech="n"><Definition>יצור חי</Definition></Synset>
+    <Synset id="s-ratz" ili="i5" partOfSpeech="v"><Definition>נע במהירות ברגליו</Definition></Synset>
+    <Synset id="s-gadol" ili="i7" partOfSpeech="a"><Definition>בעל ממדים נכבדים</Definition></Synset>
+  </Lexicon>
+</LexicalResource>"#;
+
+    fn hebrew() -> Lexicon {
+        let en = english_sample();
+        hebrew_from_wordnet_aligned(&read_wordnet(HE_LMF).expect("parse he fixture"), &en)
+    }
+
+    /// A.5 chat 1 — a bare Hebrew noun is defined FROM THE ONTOLOGY, with its
+    /// own Hebrew gloss.
+    #[pr4xis::praxis_value(Verifiable)]
+    #[test]
+    fn process_hebrew_word_definition() {
+        let he = hebrew();
+        let result = process_with_metadata(&he, "כלב");
+        assert!(
+            result.from_ontology,
+            "a known Hebrew word must be answered from the ontology; got {:?}",
+            result.response
+        );
+        assert!(
+            result.response.contains("מבויתת") || result.response.contains("כלביים"),
+            "the answer must recite the Hebrew gloss; got {:?}",
+            result.response
+        );
+    }
+
+    /// A.5 chat 2 — the polar particle routes to the ANSWER layer, and the
+    /// answer is affirmed and realized in Hebrew ("כן. כלב הוא יונק.").
+    #[pr4xis::praxis_value(Verifiable)]
+    #[test]
+    fn process_hebrew_polar_question_routes_to_answer() {
+        let he = hebrew();
+        let result = process_with_metadata(&he, "האם כלב יונק");
+        assert_eq!(
+            result.user_act,
+            SpeechAct::Question,
+            "האם must make the turn a question; got {:?}",
+            result.response
+        );
+        assert!(
+            result.response.contains("כן"),
+            "the affirmation marker must be HEBREW's; got {:?}",
+            result.response
+        );
+        assert!(
+            result.response.contains("כלב הוא יונק"),
+            "the affirmed sentence must be realized in Hebrew; got {:?}",
+            result.response
+        );
+    }
+
+    /// A.5 chat 3 — the same question with the covert copula spelled out
+    /// ("האם כלב הוא יונק") answers identically: the tokenizer drops the
+    /// pronominal copula between the two nouns before the parse.
+    #[pr4xis::praxis_value(Verifiable)]
+    #[test]
+    fn process_hebrew_overt_copula_question() {
+        let he = hebrew();
+        let result = process_with_metadata(&he, "האם כלב הוא יונק");
+        assert_eq!(
+            result.user_act,
+            SpeechAct::Question,
+            "{:?}",
+            result.response
+        );
+        assert!(result.response.contains("כן"), "{:?}", result.response);
+        assert!(
+            result.response.contains("כלב הוא יונק"),
+            "{:?}",
+            result.response
+        );
+    }
+
+    /// A.5 chat 4 — the definitional wh question ("מה זה כלב") recites the
+    /// gloss, with the demonstrative copula normalized away.
+    #[pr4xis::praxis_value(Verifiable)]
+    #[test]
+    fn process_hebrew_what_is_question_defines() {
+        let he = hebrew();
+        let result = process_with_metadata(&he, "מה זה כלב");
+        assert_eq!(
+            result.user_act,
+            SpeechAct::Question,
+            "{:?}",
+            result.response
+        );
+        assert!(
+            result.response.contains("מבויתת") || result.response.contains("כלביים"),
+            "the wh question must recite the gloss; got {:?}",
+            result.response
+        );
+    }
+
+    /// A.5 chat 5 — the bare juxtaposed taxonomy claim ("כלב יונק") is
+    /// affirmed with the Hebrew copula sentence, NOT an English-templated
+    /// "a כלב is a יונק".
+    #[pr4xis::praxis_value(Verifiable, Honest)]
+    #[test]
+    fn process_hebrew_taxonomy_relation() {
+        let he = hebrew();
+        let result = process_with_metadata(&he, "כלב יונק");
+        assert!(
+            result.response.contains("כלב הוא יונק"),
+            "got {:?}",
+            result.response
+        );
+        assert!(
+            !result.response.contains(" is a "),
+            "no English copula may leak into a Hebrew answer; got {:?}",
+            result.response
+        );
+    }
+
+    /// The Hebrew answers above must not have cost English anything: the same
+    /// three canonical English turns still realize their English surfaces.
+    #[pr4xis::praxis_value(Verifiable)]
+    #[test]
+    fn english_is_unchanged_alongside_hebrew() {
+        let en = english_sample();
+        let isa = process_with_metadata(&en, "is a dog a mammal");
+        assert_eq!(isa.user_act, SpeechAct::Question);
+        assert!(
+            isa.response.contains("Yes. a dog is a mammal."),
+            "got {:?}",
+            isa.response
+        );
+        let define = process_with_metadata(&en, "what is a dog");
+        assert!(
+            define.response.contains("domesticated canine"),
+            "got {:?}",
+            define.response
         );
     }
 }

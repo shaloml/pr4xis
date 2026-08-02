@@ -17,6 +17,7 @@ use crate::cognitive::linguistics::english::verb_transitivity_index::VerbTransit
 use crate::cognitive::linguistics::english::word_index::WordIndex;
 use crate::cognitive::linguistics::english::writing_system_store::WritingSystemStore;
 use crate::cognitive::linguistics::lambek::pregroup::PregroupType;
+use crate::cognitive::linguistics::lambek::types::LambekType;
 use crate::cognitive::linguistics::language::LanguageIdentity;
 use crate::cognitive::linguistics::lexicon::pos::*;
 use crate::cognitive::linguistics::morphology::MorphologicalRule;
@@ -119,6 +120,20 @@ pub struct Lexicon {
     /// (`crates/domains/src/cognitive/linguistics/lambek/tokenize.rs`'s own
     /// `multiword_surface_spans` doc has the full measurement).
     max_multiword_surface_words: usize,
+    /// Is this language's script BICAMERAL — does its loaded character
+    /// inventory contain an uppercase letter at all? DERIVED from
+    /// [`writing`](Self::writing) at construction (the same "compute once at
+    /// construction" convention [`max_multiword_surface_words`](Self::max_multiword_surface_words)
+    /// establishes), because
+    /// [`WritingSystemStore::writing_system`](super::writing_system_store::WritingSystemStore::writing_system)
+    /// is by its own doc the COLD reader — materializing the whole writing
+    /// system per realized determiner would be a real regression.
+    ///
+    /// Backs [`Language::capitalization_marks_propriety`](crate::cognitive::linguistics::language::Language::capitalization_marks_propriety):
+    /// capitalization can only mark a word as a proper name in a script that
+    /// HAS a case distinction. Latin does; Hebrew (Aleph–Tav, unicameral)
+    /// does not — Daniels & Bright (1996), *The World's Writing Systems*.
+    bicameral_script: bool,
     /// The hypernym (Subsumption) taxonomy — both adjacency directions
     /// (child → parents, parent → children) held as a compact, zero-copy
     /// [`TaxonomyStore`] CSR under `prx` (an owned pair of `HashMap`s otherwise).
@@ -436,6 +451,10 @@ impl Lexicon {
             .max()
             .unwrap_or(1)
             .max(1);
+        // DERIVED once, never per query — see `bicameral_script`'s own field
+        // doc for why the cold `WritingSystemStore::writing_system` reader must
+        // not be called on the realization path.
+        let bicameral_script = super::super::language::script_is_bicameral(&writing);
         // Transcode the owned build into the compact index ONCE; the source map
         // is consumed and freed, only the packed form survives. The fold index
         // is DERIVED from the packed form (never persisted, never re-parsed) —
@@ -456,6 +475,7 @@ impl Lexicon {
             concepts: ConceptStore::build(concepts),
             word_index,
             max_multiword_surface_words,
+            bicameral_script,
             fold_index,
             // Transcode the owned adjacency maps into the compact taxonomy CSR
             // ONCE; the source maps are consumed and freed (§`taxonomy_store`).
@@ -876,6 +896,10 @@ impl Lexicon {
             .max()
             .unwrap_or(1)
             .max(1);
+        // DERIVED once, never per query — see `bicameral_script`'s own field
+        // doc for why the cold `WritingSystemStore::writing_system` reader must
+        // not be called on the realization path.
+        let bicameral_script = super::super::language::script_is_bicameral(&writing);
         let word_index = WordIndex::build(word_index);
         let fold_index = super::fold_index::build(&word_index);
         // Transcode the owned sense→concept map (Phase 2) into the compact index
@@ -892,6 +916,7 @@ impl Lexicon {
             concepts: ConceptStore::build(concepts),
             word_index,
             max_multiword_surface_words,
+            bicameral_script,
             fold_index,
             // Transcode the owned adjacency maps (Phase 3) into the compact
             // taxonomy CSR ONCE; the source maps are consumed and freed. The
@@ -1224,11 +1249,16 @@ impl Lexicon {
             .max()
             .unwrap_or(1)
             .max(1);
+        // DERIVED once from the ALREADY-PACKED store — the one cold
+        // materialization per load, never per query (see the field doc).
+        let bicameral_script =
+            super::super::language::script_is_bicameral(&writing.writing_system());
         Self {
             identity,
             concepts,
             word_index,
             max_multiword_surface_words,
+            bicameral_script,
             fold_index,
             taxonomy,
             relations,
@@ -1760,6 +1790,121 @@ impl crate::cognitive::linguistics::language::Language for Lexicon {
     /// query.
     fn max_known_surface_words(&self) -> usize {
         self.max_multiword_surface_words
+    }
+
+    // ---- The per-language grammar/NLG hooks, read from the identity's
+    // `GrammarProfile`. This is ONE impl shared by every language, so each
+    // hook is a table lookup into the profile the loader supplied — never a
+    // branch on which language this is.
+
+    fn adjective_type(&self) -> LambekType {
+        (self.identity.grammar.adjective_type)()
+    }
+
+    /// Reads the flag derived ONCE at construction — see `bicameral_script`'s
+    /// own field doc for why the trait's default (which materializes the
+    /// whole writing system) must not run on the realization path.
+    fn capitalization_marks_propriety(&self) -> bool {
+        self.bicameral_script
+    }
+
+    fn sentence_initial_question_type(&self, word: &str) -> Option<LambekType> {
+        self.identity
+            .grammar
+            .sentence_initial_question_words
+            .iter()
+            .find(|(w, _)| *w == word)
+            .map(|(_, class)| class.lambek_type())
+    }
+
+    fn is_covert_copula(&self, word: &str) -> bool {
+        self.identity.grammar.covert_copulas.contains(&word)
+    }
+
+    fn has_verbless_copular_clause(&self) -> bool {
+        self.identity.grammar.verbless_copular_clause
+    }
+
+    fn copula(&self) -> &str {
+        self.identity.grammar.copula
+    }
+
+    fn negator(&self) -> &str {
+        self.identity.grammar.negator
+    }
+
+    fn affirmation_marker(&self) -> &str {
+        self.identity.grammar.affirmation_marker
+    }
+
+    fn denial_marker(&self) -> &str {
+        self.identity.grammar.denial_marker
+    }
+
+    /// The loaded article rule applied to `word`'s first letter — `""` for a
+    /// language with no indefinite article, and `""` for an empty surface
+    /// (nothing to determine).
+    fn indefinite_article(&self, word: &str) -> &'static str {
+        let Some(rule) = self.identity.grammar.indefinite_article else {
+            return "";
+        };
+        let Some(first) = word.chars().next() else {
+            return "";
+        };
+        if rule.vowel_letters.contains(first) {
+            rule.before_vowel
+        } else {
+            rule.elsewhere
+        }
+    }
+
+    fn realize_copula_question(&self, subject: &str, complement: &str) -> String {
+        use crate::cognitive::linguistics::language::PolarQuestionForm;
+        match self.identity.grammar.polar_question {
+            PolarQuestionForm::CopulaFronting => {
+                format!("{} {subject} {complement}?", self.copula())
+            }
+            PolarQuestionForm::InitialParticle(particle) => {
+                format!("{particle} {subject} {} {complement}?", self.copula())
+            }
+        }
+    }
+
+    /// Every distinct `ili` the concepts `word` resolves to carry.
+    fn ili_of(&self, word: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for &cid in self.lookup(word) {
+            if let Some(c) = self.concept(cid)
+                && let Some(ili) = c.ili()
+                && !out.iter().any(|s| s == ili)
+            {
+                out.push(ili.to_string());
+            }
+        }
+        out
+    }
+
+    /// Every lemma of every concept carrying `ili`.
+    ///
+    /// A LINEAR scan of the concept store, deliberately: `ili` is a
+    /// translation-time key, not a parse-time one (the only caller is
+    /// [`translate`](crate::cognitive::linguistics::language::translate)), so
+    /// it does not earn a tenth store the way the taxonomy CSR does. If a hot
+    /// path ever needs it, the fix is an `ili_index` store built at emit —
+    /// not a memo here.
+    fn words_for_ili(&self, ili: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for c in self.concepts() {
+            if c.ili() != Some(ili) {
+                continue;
+            }
+            for lemma in c.lemmas() {
+                if !out.iter().any(|s| s == lemma) {
+                    out.push(lemma.to_string());
+                }
+            }
+        }
+        out
     }
 }
 

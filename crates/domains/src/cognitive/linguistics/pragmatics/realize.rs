@@ -2,6 +2,7 @@
 use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec};
 
 use super::response::ResponseFrame;
+use crate::cognitive::linguistics::language::Language;
 use crate::social::software::markup::xml::lmf::ontology::LmfPos;
 use pr4xis::ontology::meta::OntologyName;
 
@@ -126,17 +127,17 @@ impl ResponseContent {
 /// Realize a ResponseContent into surface text.
 ///
 /// Levelt pipeline: Frame (goal) → Content (message) → Plan (syntax) → Surface (text).
-pub fn realize(content: &ResponseContent) -> String {
+pub fn realize(content: &ResponseContent, language: &dyn Language) -> String {
     match content.frame {
-        ResponseFrame::AssertKnowledge => realize_assertion(content),
+        ResponseFrame::AssertKnowledge => realize_assertion(content, language),
         ResponseFrame::UnknownVocabulary => realize_gap(content),
-        ResponseFrame::UnprovenRelation => realize_abstain(content),
-        ResponseFrame::SuggestInterpretation => realize_suggestion(content),
-        ResponseFrame::AdmitLimitation => realize_limitation(content),
+        ResponseFrame::UnprovenRelation => realize_abstain(content, language),
+        ResponseFrame::SuggestInterpretation => realize_suggestion(content, language),
+        ResponseFrame::AdmitLimitation => realize_limitation(content, language),
         ResponseFrame::PhaticReturn => realize_phatic_return(),
-        ResponseFrame::RuleAwaitingFact => realize_rule_awaiting_fact(content),
-        ResponseFrame::RuleApplies => realize_rule_applies(content),
-        ResponseFrame::RuleDoesNotApply => realize_rule_does_not_apply(content),
+        ResponseFrame::RuleAwaitingFact => realize_rule_awaiting_fact(content, language),
+        ResponseFrame::RuleApplies => realize_rule_applies(content, language),
+        ResponseFrame::RuleDoesNotApply => realize_rule_does_not_apply(content, language),
         ResponseFrame::Comparison => realize_comparison(content),
     }
 }
@@ -321,21 +322,28 @@ fn english_list(items: &[&str]) -> String {
 // Existential: NP + cop + Det + N → S[dcl]
 // Negation: NP + cop + "not" + Det + N → S[dcl]
 
-/// Build a copula sentence: "{subject} is {complement}"
+/// Build a copula sentence: "{subject} is {complement}" / "כלב הוא יונק".
 /// SVO: NP + (NP\S)/NP + NP → S
-pub fn sentence_copula(subject: &str, complement: &str) -> String {
-    let det = select_determiner(subject);
-    let det2 = select_determiner(complement);
-    let cop = select_copula(subject);
+///
+/// Every morpheme that is not the caller's content comes from `language`:
+/// the determiner (`select_determiner`, private) and the copula
+/// ([`Language::copula`]). Nothing here is an English literal.
+pub fn sentence_copula(subject: &str, complement: &str, language: &dyn Language) -> String {
+    let det = select_determiner(subject, language);
+    let det2 = select_determiner(complement, language);
+    let cop = language.copula();
     format!("{det}{subject} {cop} {det2}{complement}")
 }
 
-/// Build a negative copula sentence: "{subject} is not {complement}"
-fn sentence_copula_neg(subject: &str, complement: &str) -> String {
-    let det = select_determiner(subject);
-    let det2 = select_determiner(complement);
-    let cop = select_copula(subject);
-    format!("{det}{subject} {cop} not {det2}{complement}")
+/// Build a negative copula sentence: "{subject} is not {complement}" /
+/// "כלב הוא לא דג" — the negator is the language's
+/// ([`Language::negator`]).
+fn sentence_copula_neg(subject: &str, complement: &str, language: &dyn Language) -> String {
+    let det = select_determiner(subject, language);
+    let det2 = select_determiner(complement, language);
+    let cop = language.copula();
+    let neg = language.negator();
+    format!("{det}{subject} {cop} {neg} {det2}{complement}")
 }
 
 /// Build a RELATIONAL copula sentence: "{subject} is {connective} {complement}" —
@@ -344,13 +352,18 @@ fn sentence_copula_neg(subject: &str, complement: &str) -> String {
 /// `None` is the is-a default and reduces to [`sentence_copula`] ("is a"). The
 /// connective is loaded data threaded in by the caller, NOT a hardcoded relation
 /// string here.
-pub fn sentence_relation(subject: &str, complement: &str, connective: Option<&str>) -> String {
+pub fn sentence_relation(
+    subject: &str,
+    complement: &str,
+    connective: Option<&str>,
+    language: &dyn Language,
+) -> String {
     match connective {
-        None => sentence_copula(subject, complement),
+        None => sentence_copula(subject, complement, language),
         Some(conn) => {
-            let det = select_determiner(subject);
-            let det2 = select_determiner(complement);
-            let cop = select_copula(subject);
+            let det = select_determiner(subject, language);
+            let det2 = select_determiner(complement, language);
+            let cop = language.copula();
             format!("{det}{subject} {cop} {conn} {det2}{complement}")
         }
     }
@@ -359,14 +372,20 @@ pub fn sentence_relation(subject: &str, complement: &str, connective: Option<&st
 /// The negative form of [`sentence_relation`]: "{subject} is not {connective}
 /// {complement}" (a Parthood denial reads "is not part of"). `None` reduces to
 /// the is-a negation ("is not a").
-fn sentence_relation_neg(subject: &str, complement: &str, connective: Option<&str>) -> String {
+fn sentence_relation_neg(
+    subject: &str,
+    complement: &str,
+    connective: Option<&str>,
+    language: &dyn Language,
+) -> String {
     match connective {
-        None => sentence_copula_neg(subject, complement),
+        None => sentence_copula_neg(subject, complement, language),
         Some(conn) => {
-            let det = select_determiner(subject);
-            let det2 = select_determiner(complement);
-            let cop = select_copula(subject);
-            format!("{det}{subject} {cop} not {conn} {det2}{complement}")
+            let det = select_determiner(subject, language);
+            let det2 = select_determiner(complement, language);
+            let cop = language.copula();
+            let neg = language.negator();
+            format!("{det}{subject} {cop} {neg} {conn} {det2}{complement}")
         }
     }
 }
@@ -391,35 +410,38 @@ pub fn sentence_transitivity_license(
     }
 }
 
-/// Build a copula question: "is {subject} {complement}?"
-/// Inversion: (S[q]/NP)/NP + NP + NP → S[q]
-fn sentence_question(subject: &str, complement: &str) -> String {
-    let det = select_determiner(subject);
-    let det2 = select_determiner(complement);
-    let cop = select_copula(subject);
-    format!("{cop} {det}{subject} {det2}{complement}?")
+/// Build a polar copular question over two nominal surfaces — the
+/// construction itself is the language's
+/// ([`Language::realize_copula_question`]): copula fronting for English
+/// ("is a dog a mammal?", `(S[q]/NP)/NP + NP + NP → S[q]`), a
+/// sentence-initial particle over a verbless clause for Hebrew ("האם כלב
+/// הוא יונק?", `(S[q]/N)/N`). Only the determiners are chosen here.
+fn sentence_question(subject: &str, complement: &str, language: &dyn Language) -> String {
+    let det = select_determiner(subject, language);
+    let det2 = select_determiner(complement, language);
+    language.realize_copula_question(&format!("{det}{subject}"), &format!("{det2}{complement}"))
 }
 
-/// Select determiner: "a" for common nouns, empty for proper/mass nouns.
-/// Morphology: "a" before consonant, "an" before vowel.
-fn select_determiner(word: &str) -> &'static str {
-    if word.is_empty() {
+/// The determiner a nominal slot takes — entirely the LANGUAGE's answer, not
+/// this module's: the indefinite article and its allomorphy come from
+/// [`Language::indefinite_article`] (English a/an, Quirk et al. 1985 §5.36;
+/// Hebrew has none at all, so the slot is realized bare).
+///
+/// The one rule applied here is PROPRIETY: a proper name takes no
+/// indefinite article ("Fido", never "*a Fido"). Its cue — an initial
+/// capital — exists only in a BICAMERAL script, which is why the test is
+/// gated on [`Language::capitalization_marks_propriety`] rather than on a
+/// bare `char::is_uppercase`: in a unicameral script (Hebrew) there is no
+/// capital to read the contrast off, and pretending otherwise would make
+/// every word proper or none.
+fn select_determiner(word: &str, language: &dyn Language) -> &'static str {
+    let Some(first) = word.chars().next() else {
+        return "";
+    };
+    if language.capitalization_marks_propriety() && first.is_uppercase() {
         return "";
     }
-    let first = word.chars().next().unwrap_or('x');
-    if first.is_uppercase() {
-        // Proper noun — no determiner
-        ""
-    } else if "aeiou".contains(first) {
-        "an "
-    } else {
-        "a "
-    }
-}
-
-/// Select copula form based on subject.
-fn select_copula(_subject: &str) -> &'static str {
-    "is" // Default 3rd person singular present
+    language.indefinite_article(word)
 }
 
 /// The determiner a complement of the given part of speech takes. Grammatically
@@ -440,7 +462,7 @@ fn select_copula(_subject: &str) -> &'static str {
 /// The adverb keeps the existing [`select_determiner`] selection: its frame +
 /// extraction path remain a generate-side probe the capability suite still
 /// surfaces, exactly as the mass-noun count-vs-mass determiner does.
-fn select_determiner_for_pos(word: &str, pos: LmfPos) -> &'static str {
+fn select_determiner_for_pos(word: &str, pos: LmfPos, language: &dyn Language) -> &'static str {
     match pos {
         // Both the head adjective (`a`) and the satellite adjective (`s`) are
         // adjectives — the tokenizer types both as the same adjective category,
@@ -452,7 +474,7 @@ fn select_determiner_for_pos(word: &str, pos: LmfPos) -> &'static str {
         // multi-word slice measured green — the branch condition is the same
         // single-word test `nominal_slot` gerundizes under.
         LmfPos::Verb if !word.contains(' ') => "",
-        _ => select_determiner(word),
+        _ => select_determiner(word, language),
     }
 }
 
@@ -490,10 +512,10 @@ pub fn nominal_slot(label: &str, pos: LmfPos) -> String {
 /// (`select_determiner_for_pos`): an adjective is realized bare, every other
 /// POS keeps the existing article selection (the verb/adverb and count-vs-mass
 /// determiners remain generate-side probes the capability suite still surfaces).
-pub fn wh_definition(label: &str, pos: LmfPos) -> String {
+pub fn wh_definition(label: &str, pos: LmfPos, language: &dyn Language) -> String {
     let surface = nominal_slot(label, pos);
-    let det = select_determiner_for_pos(&surface, pos);
-    let cop = select_copula(&surface);
+    let det = select_determiner_for_pos(&surface, pos, language);
+    let cop = language.copula();
     format!("what {cop} {det}{surface}")
 }
 
@@ -524,19 +546,26 @@ pub fn wh_mean(label: &str) -> String {
 /// so the generator writes no interrogative text — it passes only labels in.
 /// This is the realization ontology exposed as a frame-generator (the right
 /// adjoint of parsing, this file's header): `Frames` owns all surfaces.
-pub struct Frames;
+pub struct Frames<'a> {
+    language: &'a dyn Language,
+}
 
-impl Frames {
-    /// The realization frame-generator, ready to realize probe questions.
-    pub fn from_realization() -> Self {
-        Frames
+impl<'a> Frames<'a> {
+    /// The realization frame-generator for one language, ready to realize
+    /// probe questions. Every morpheme it composes with (determiner, copula)
+    /// is read from `language`; only the interrogative WORD is still an
+    /// English literal — see [`wh_definition`]/[`wh_mean`], a tracked gap
+    /// alongside the other English-literal realizers (`realize_gap` /
+    /// `realize_definition` / `realize_limitation`, all private).
+    pub fn for_language(language: &'a dyn Language) -> Self {
+        Frames { language }
     }
 
     /// A wh-definition question for a concept label of a given part of speech —
     /// [`wh_definition`]. The POS drives the determiner (a noun takes an article,
     /// an adjective is realized bare), supplied by the caller from the concept.
     pub fn wh_definition(&self, label: &str, pos: LmfPos) -> String {
-        wh_definition(label, pos)
+        wh_definition(label, pos, self.language)
     }
 
     /// A wh-mean question over a quoted-mention label — [`wh_mean`]. For a
@@ -555,10 +584,10 @@ impl Frames {
     pub fn polar_isa(&self, subject: &str, spos: LmfPos, complement: &str, cpos: LmfPos) -> String {
         let s = nominal_slot(subject, spos);
         let c = nominal_slot(complement, cpos);
-        let det_s = select_determiner_for_pos(&s, spos);
-        let det_c = select_determiner_for_pos(&c, cpos);
-        let cop = select_copula(&s);
-        format!("{cop} {det_s}{s} {det_c}{c}?")
+        let det_s = select_determiner_for_pos(&s, spos, self.language);
+        let det_c = select_determiner_for_pos(&c, cpos, self.language);
+        self.language
+            .realize_copula_question(&format!("{det_s}{s}"), &format!("{det_c}{c}"))
     }
 
     /// The surface a concept label takes in a nominal slot — [`nominal_slot`],
@@ -571,7 +600,7 @@ impl Frames {
 
 // ---- Realization functions per frame ----
 
-fn realize_assertion(content: &ResponseContent) -> String {
+fn realize_assertion(content: &ResponseContent, language: &dyn Language) -> String {
     // Self-model capability enumeration: "I can reason about: X, Y, Z." —
     // the LOADED component/domain list, generated, never a hardcoded list.
     if !content.capabilities.is_empty() {
@@ -588,9 +617,11 @@ fn realize_assertion(content: &ResponseContent) -> String {
             .is_some_and(|p| p == "is_a" || p == "is-a" || p == "isa");
 
         if is_taxonomy {
-            // Generate: "Yes. {subject} is a {object}."
-            let sentence = sentence_copula(subject, object);
-            let mut result = format!("Yes. {sentence}.");
+            // Generate: "{affirmation} {subject} is a {object}." — the
+            // affirmation marker and the copula are the ACTIVE language's
+            // ("Yes. a dog is a mammal." / "כן. כלב הוא יונק.").
+            let sentence = sentence_copula(subject, object, language);
+            let mut result = format!("{} {sentence}.", language.affirmation_marker());
             for (entity, def) in &content.definitions {
                 result.push_str(&format!("\n  {entity} -- {def}"));
             }
@@ -599,7 +630,7 @@ fn realize_assertion(content: &ResponseContent) -> String {
 
         let pred = content.predicate.as_deref().unwrap_or("relates to");
         let sentence = format!("{subject} {pred} {object}");
-        return format!("Yes. {sentence}.");
+        return format!("{} {sentence}.", language.affirmation_marker());
     }
 
     if content.entities.len() == 1 {
@@ -616,9 +647,14 @@ fn realize_assertion(content: &ResponseContent) -> String {
 /// Realize a negative assertion through the grammar. `connective` is the relation's
 /// loaded surface ("part of") so a Parthood denial reads "is not part of"; `None`
 /// is the is-a default ("is not a").
-pub fn realize_negation(child: &str, parent: &str, connective: Option<&str>) -> String {
-    let sentence = sentence_relation_neg(child, parent, connective);
-    format!("No, {sentence}.")
+pub fn realize_negation(
+    child: &str,
+    parent: &str,
+    connective: Option<&str>,
+    language: &dyn Language,
+) -> String {
+    let sentence = sentence_relation_neg(child, parent, connective, language);
+    format!("{} {sentence}.", language.denial_marker())
 }
 
 /// Realize ONE entity's numbered gloss list — the block shared by
@@ -705,7 +741,7 @@ fn realize_gap(content: &ResponseContent) -> String {
 ///   `{claim}`  the relation sentence over the pair ([`sentence_relation`], the
 ///              loaded connective from `content.predicate`, or the is-a default),
 ///              embedded under "cannot confirm" so it asserts nothing.
-fn realize_abstain(content: &ResponseContent) -> String {
+fn realize_abstain(content: &ResponseContent, language: &dyn Language) -> String {
     use super::abstain_frames;
     // The template is loaded data. A missing row is a build defect (the committed
     // table always carries `unproven_relation`); fail closed to the vocabulary-gap
@@ -726,22 +762,22 @@ fn realize_abstain(content: &ResponseContent) -> String {
 
     let known = format!(
         "{}{} and {}{}",
-        select_determiner(subject),
+        select_determiner(subject, language),
         subject,
-        select_determiner(object),
+        select_determiner(object, language),
         object
     );
-    let claim = sentence_relation(subject, object, connective);
+    let claim = sentence_relation(subject, object, connective, language);
 
     template
         .replace("{known}", &known)
         .replace("{claim}", &claim)
 }
 
-fn realize_suggestion(content: &ResponseContent) -> String {
+fn realize_suggestion(content: &ResponseContent, language: &dyn Language) -> String {
     if content.entities.len() >= 2 {
         // Generate a question from the found concepts
-        let question = sentence_question(&content.entities[0], &content.entities[1]);
+        let question = sentence_question(&content.entities[0], &content.entities[1], language);
         return format!(
             "I found {} concepts but could not parse the sentence.\nDid you mean: {question}",
             content.entities.len()
@@ -778,18 +814,18 @@ fn realize_suggestion(content: &ResponseContent) -> String {
 /// and attached via [`ResponseContent::with_entity`] — a false "I know
 /// nothing" impression on a turn that, in truth, knows exactly what was
 /// asked about.
-fn realize_limitation(content: &ResponseContent) -> String {
+fn realize_limitation(content: &ResponseContent, language: &dyn Language) -> String {
     if content.entities.is_empty() {
         // No entity resolved either — nothing concrete to name, so the
         // generic worked-example scaffold is the honest fallback (the
         // ORIGINAL, still-correct behavior for this degenerate case).
-        let example = sentence_question("dog", "mammal");
+        let example = sentence_question("dog", "mammal", language);
         return format!("I do not understand. Try a question like: {example}");
     }
     let known: Vec<String> = content
         .entities
         .iter()
-        .map(|e| format!("{}{}", select_determiner(e), e))
+        .map(|e| format!("{}{}", select_determiner(e, language), e))
         .collect();
     let pronoun = if content.entities.len() > 1 {
         "them"
@@ -838,13 +874,13 @@ fn realize_phatic_return() -> String {
 /// [`realize_limitation`] on degenerate content (no presentation payload) or
 /// a missing committed template row — the same fail-closed discipline
 /// [`realize_abstain`] uses for its own loaded template.
-fn realize_rule_awaiting_fact(content: &ResponseContent) -> String {
+fn realize_rule_awaiting_fact(content: &ResponseContent, language: &dyn Language) -> String {
     use super::conditional_frames;
     let Some(p) = &content.conditional else {
-        return realize_limitation(content);
+        return realize_limitation(content, language);
     };
     let Some(template) = conditional_frames::rule_awaiting_fact_template() else {
-        return realize_limitation(content);
+        return realize_limitation(content, language);
     };
     template
         .replace("{rule_name}", &p.rule_name)
@@ -853,13 +889,13 @@ fn realize_rule_awaiting_fact(content: &ResponseContent) -> String {
         .replace("{missing_facts}", &p.missing_facts.join(" and "))
 }
 
-fn realize_rule_applies(content: &ResponseContent) -> String {
+fn realize_rule_applies(content: &ResponseContent, language: &dyn Language) -> String {
     use super::conditional_frames;
     let Some(p) = &content.verdict else {
-        return realize_limitation(content);
+        return realize_limitation(content, language);
     };
     let Some(template) = conditional_frames::rule_applies_template() else {
-        return realize_limitation(content);
+        return realize_limitation(content, language);
     };
     template
         .replace("{rule_name}", &p.rule_name)
@@ -867,13 +903,13 @@ fn realize_rule_applies(content: &ResponseContent) -> String {
         .replace("{rule_text}", &p.rule_text)
 }
 
-fn realize_rule_does_not_apply(content: &ResponseContent) -> String {
+fn realize_rule_does_not_apply(content: &ResponseContent, language: &dyn Language) -> String {
     use super::conditional_frames;
     let Some(p) = &content.verdict else {
-        return realize_limitation(content);
+        return realize_limitation(content, language);
     };
     let Some(template) = conditional_frames::rule_does_not_apply_template() else {
-        return realize_limitation(content);
+        return realize_limitation(content, language);
     };
     template
         .replace("{rule_name}", &p.rule_name)
@@ -884,24 +920,39 @@ fn realize_rule_does_not_apply(content: &ResponseContent) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cognitive::linguistics::english::english_sample_static;
+
+    /// The ENGLISH language every realization test realizes through — the
+    /// process-wide sample lexicon, so the grammar/NLG hooks (`copula`,
+    /// `negator`, the a/an rule, the bicameral propriety cue) come from the
+    /// same `GrammarProfile` the live pipeline reads.
+    fn en() -> &'static crate::cognitive::linguistics::english::Lexicon {
+        english_sample_static()
+    }
 
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn copula_sentence_generates() {
-        assert_eq!(sentence_copula("dog", "mammal"), "a dog is a mammal");
-        assert_eq!(sentence_copula("cat", "animal"), "a cat is an animal");
+        assert_eq!(sentence_copula("dog", "mammal", en()), "a dog is a mammal");
+        assert_eq!(sentence_copula("cat", "animal", en()), "a cat is an animal");
     }
 
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn copula_negation_generates() {
-        assert_eq!(sentence_copula_neg("dog", "fish"), "a dog is not a fish");
+        assert_eq!(
+            sentence_copula_neg("dog", "fish", en()),
+            "a dog is not a fish"
+        );
     }
 
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn copula_question_generates() {
-        assert_eq!(sentence_question("dog", "mammal"), "is a dog a mammal?");
+        assert_eq!(
+            sentence_question("dog", "mammal", en()),
+            "is a dog a mammal?"
+        );
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -910,47 +961,56 @@ mod tests {
         // Composed from the same copula + determiner selectors — the label is the
         // only content, never an authored question string. A noun takes the
         // phonological a/an article.
-        assert_eq!(wh_definition("dog", LmfPos::Noun), "what is a dog");
-        assert_eq!(wh_definition("animal", LmfPos::Noun), "what is an animal");
+        assert_eq!(wh_definition("dog", LmfPos::Noun, en()), "what is a dog");
+        assert_eq!(
+            wh_definition("animal", LmfPos::Noun, en()),
+            "what is an animal"
+        );
         // A predicate adjective is realized BARE — "*what is an able" would parse
         // `able` as a determined noun, never the predicate adjective the montague
         // extractor needs. The determiner is a nominal specifier; the adjective
         // takes none.
-        assert_eq!(wh_definition("able", LmfPos::Adjective), "what is able");
-        assert_eq!(wh_definition("red", LmfPos::Adjective), "what is red");
+        assert_eq!(
+            wh_definition("able", LmfPos::Adjective, en()),
+            "what is able"
+        );
+        assert_eq!(wh_definition("red", LmfPos::Adjective, en()), "what is red");
         // A satellite adjective (`s`) is an adjective too — also realized bare.
         assert_eq!(
-            wh_definition("aback", LmfPos::SatelliteAdjective),
+            wh_definition("aback", LmfPos::SatelliteAdjective, en()),
             "what is aback"
         );
         // A VERB definiendum is asked over its bare gerundial nominal (CGEL
         // pp. 1189/1220-1222; the -ing surface rides the dual-route
         // generation over the loaded AGID exceptions) — landed together with
         // its extraction path (the FIX-B law).
-        assert_eq!(wh_definition("cough", LmfPos::Verb), "what is coughing");
         assert_eq!(
-            wh_definition("hyperventilate", LmfPos::Verb),
+            wh_definition("cough", LmfPos::Verb, en()),
+            "what is coughing"
+        );
+        assert_eq!(
+            wh_definition("hyperventilate", LmfPos::Verb, en()),
             "what is hyperventilating"
         );
-        assert_eq!(wh_definition("die", LmfPos::Verb), "what is dying");
+        assert_eq!(wh_definition("die", LmfPos::Verb, en()), "what is dying");
         // A proper-noun label drops the determiner (the `Frames` handle threads
         // the identical realizer).
         assert_eq!(
-            Frames::from_realization().wh_definition("Alice", LmfPos::Noun),
+            Frames::for_language(en()).wh_definition("Alice", LmfPos::Noun),
             "what is Alice"
         );
         // The polar frame realizes each slot per-POS: nouns keep the article,
         // verb slots are bare gerundial nominals.
         assert_eq!(
-            Frames::from_realization().polar_isa("dog", LmfPos::Noun, "mammal", LmfPos::Noun),
+            Frames::for_language(en()).polar_isa("dog", LmfPos::Noun, "mammal", LmfPos::Noun),
             "is a dog a mammal?"
         );
         assert_eq!(
-            Frames::from_realization().polar_isa("cough", LmfPos::Verb, "exhale", LmfPos::Verb),
+            Frames::for_language(en()).polar_isa("cough", LmfPos::Verb, "exhale", LmfPos::Verb),
             "is coughing exhaling?"
         );
         assert_eq!(
-            Frames::from_realization().nominal_slot("exhale", LmfPos::Verb),
+            Frames::for_language(en()).nominal_slot("exhale", LmfPos::Verb),
             "exhaling"
         );
         // A PHRASAL verb is NOT gerundized — whole-phrase suffixation
@@ -958,15 +1018,15 @@ mod tests {
         // ("caring for") is not in the multi-word surface index; the
         // collapsed-nominal frame the multi-word slice measured green stays.
         assert_eq!(
-            Frames::from_realization().nominal_slot("care for", LmfPos::Verb),
+            Frames::for_language(en()).nominal_slot("care for", LmfPos::Verb),
             "care for"
         );
         assert_eq!(
-            wh_definition("care for", LmfPos::Verb),
+            wh_definition("care for", LmfPos::Verb, en()),
             "what is a care for"
         );
         assert_eq!(
-            Frames::from_realization().polar_isa("cough", LmfPos::Verb, "cough out", LmfPos::Verb),
+            Frames::for_language(en()).polar_isa("cough", LmfPos::Verb, "cough out", LmfPos::Verb),
             "is coughing a cough out?"
         );
     }
@@ -976,7 +1036,7 @@ mod tests {
     fn wh_mean_quotes_the_label() {
         assert_eq!(wh_mean("quickly"), "what does \u{201C}quickly\u{201D} mean");
         assert_eq!(
-            Frames::from_realization().wh_mean("deadly"),
+            Frames::for_language(en()).wh_mean("deadly"),
             "what does \u{201C}deadly\u{201D} mean"
         );
     }
@@ -1006,9 +1066,9 @@ mod tests {
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
     fn determiner_selection() {
-        assert_eq!(select_determiner("dog"), "a ");
-        assert_eq!(select_determiner("animal"), "an ");
-        assert_eq!(select_determiner("Alice"), ""); // proper noun
+        assert_eq!(select_determiner("dog", en()), "a ");
+        assert_eq!(select_determiner("animal", en()), "an ");
+        assert_eq!(select_determiner("Alice", en()), ""); // proper noun
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -1021,7 +1081,7 @@ mod tests {
             .with_definition("dog", "a domesticated canine")
             .with_definition("mammal", "warm-blooded vertebrate");
 
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(text.starts_with("Yes. a dog is a mammal."));
         assert!(text.contains("dog -- a domesticated canine"));
     }
@@ -1034,7 +1094,7 @@ mod tests {
         // is entirely caller-supplied data.
         let content = ResponseContent::new(ResponseFrame::AssertKnowledge)
             .with_capabilities(vec!["English".into(), "USCTitle42".into()]);
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert_eq!(text, "I can reason about: English, USCTitle42.");
     }
 
@@ -1047,8 +1107,8 @@ mod tests {
         // identically, and the text is never the AdmitLimitation fallback.
         let a = ResponseContent::new(ResponseFrame::PhaticReturn);
         let b = ResponseContent::new(ResponseFrame::PhaticReturn).with_entity("irrelevant");
-        let text_a = realize(&a);
-        let text_b = realize(&b);
+        let text_a = realize(&a, en());
+        let text_b = realize(&b, en());
         assert_eq!(text_a, text_b);
         assert!(!text_a.is_empty());
         assert!(!text_a.contains("I do not understand"));
@@ -1060,7 +1120,7 @@ mod tests {
         // No capabilities attached -> the ordinary (non-capability) assertion
         // realization runs, never a bare "I can reason about: ." sentence.
         let content = ResponseContent::new(ResponseFrame::AssertKnowledge);
-        assert!(!realize(&content).contains("I can reason about"));
+        assert!(!realize(&content, en()).contains("I can reason about"));
     }
 
     #[pr4xis::praxis_value(Verifiable)]
@@ -1068,12 +1128,12 @@ mod tests {
     fn negation_uses_grammar() {
         // is-a negation (no connective) is unchanged.
         assert_eq!(
-            realize_negation("dog", "fish", None),
+            realize_negation("dog", "fish", None, en()),
             "No, a dog is not a fish."
         );
         // A relational denial reads "is not <connective>".
         assert_eq!(
-            realize_negation("section", "subsection", Some("part of")),
+            realize_negation("section", "subsection", Some("part of"), en()),
             "No, a section is not part of a subsection."
         );
     }
@@ -1083,11 +1143,11 @@ mod tests {
     fn relation_sentence_uses_the_loaded_connective() {
         // None → the is-a copula; Some(surface) → "is <surface>".
         assert_eq!(
-            sentence_relation("dog", "mammal", None),
+            sentence_relation("dog", "mammal", None, en()),
             "a dog is a mammal"
         );
         assert_eq!(
-            sentence_relation("subsection", "section", Some("part of")),
+            sentence_relation("subsection", "section", Some("part of"), en()),
             "a subsection is part of a section"
         );
     }
@@ -1099,7 +1159,7 @@ mod tests {
             .with_entity("dog")
             .with_definition("dog", "a domesticated canine");
 
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(text.contains("dog:"));
         assert!(text.contains("a domesticated canine"));
     }
@@ -1108,7 +1168,7 @@ mod tests {
     #[test]
     fn gap_single_word() {
         let content = ResponseContent::new(ResponseFrame::UnknownVocabulary).with_entity("xyzzy");
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert_eq!(text, "I do not know the word \"xyzzy\".");
     }
 
@@ -1118,7 +1178,7 @@ mod tests {
         let content = ResponseContent::new(ResponseFrame::UnknownVocabulary)
             .with_entity("foo")
             .with_entity("bar");
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(text.contains("\"foo\""));
         assert!(text.contains("\"bar\""));
     }
@@ -1133,7 +1193,7 @@ mod tests {
         let content = ResponseContent::new(ResponseFrame::UnprovenRelation)
             .with_entity("cat")
             .with_entity("dog");
-        let text = realize(&content);
+        let text = realize(&content, en());
         // Both concepts are named (the honest-abstention doctrine at the surface).
         assert!(text.contains("a cat"), "names the subject as known: {text}");
         assert!(text.contains("a dog"), "names the object as known: {text}");
@@ -1158,7 +1218,7 @@ mod tests {
             .with_predicate("part of")
             .with_entity("section")
             .with_entity("clause");
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(
             text.contains("a section is part of a clause"),
             "embeds the relational claim via the loaded connective: {text}"
@@ -1171,7 +1231,7 @@ mod tests {
         let content = ResponseContent::new(ResponseFrame::SuggestInterpretation)
             .with_entity("dog")
             .with_entity("mammal");
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(text.contains("is a dog a mammal?"));
     }
 
@@ -1179,7 +1239,7 @@ mod tests {
     #[test]
     fn limitation_generates_example() {
         let content = ResponseContent::new(ResponseFrame::AdmitLimitation);
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(text.contains("is a dog a mammal?"));
     }
 
@@ -1197,7 +1257,7 @@ mod tests {
     #[test]
     fn limitation_with_a_known_entity_names_it_instead_of_the_generic_example() {
         let content = ResponseContent::new(ResponseFrame::AdmitLimitation).with_entity("DCH");
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(
             text.contains("DCH"),
             "a known entity must be named, not silently dropped: {text}"
@@ -1223,7 +1283,7 @@ mod tests {
         let content = ResponseContent::new(ResponseFrame::AdmitLimitation)
             .with_entity("cat")
             .with_entity("dog");
-        let text = realize(&content);
+        let text = realize(&content, en());
         assert!(text.contains("a cat"), "names the first entity: {text}");
         assert!(text.contains("a dog"), "names the second entity: {text}");
         assert!(
@@ -1240,12 +1300,12 @@ mod tests {
             .with_entity("animal")
             .with_predicate("is_a");
 
-        let assert_text = realize(&base);
+        let assert_text = realize(&base, en());
         assert!(assert_text.starts_with("Yes."));
 
         let mut suggest = base.clone();
         suggest.frame = ResponseFrame::SuggestInterpretation;
-        let suggest_text = realize(&suggest);
+        let suggest_text = realize(&suggest, en());
         assert!(suggest_text.contains("Did you mean"));
     }
 

@@ -31,7 +31,10 @@
 use pr4xis::logic::proof::{SimpleCounterexample, SimpleProof};
 use pr4xis::ontology::Axiom;
 use pr4xis::ontology::meta::OntologyName;
-use pr4xis_domains::cognitive::linguistics::english::{ConceptId, Lexicon, LexicalReasoner, english_sample_static};
+use pr4xis_domains::cognitive::linguistics::english::{
+    ConceptId, LexicalReasoner, Lexicon, english_sample_static,
+};
+use pr4xis_domains::cognitive::linguistics::language::Language;
 /// Re-export the realization frame-generator the probe questions are realized
 /// with, so downstream drivers (the corpus lane) build it identically.
 pub use pr4xis_domains::cognitive::linguistics::pragmatics::realize::Frames;
@@ -243,7 +246,7 @@ fn label_pos_of(reasoner: &dyn LexicalReasoner, id: ConceptId) -> Option<(String
 /// carried by the reasoner instance.
 pub fn probe_cases<'r>(
     reasoner: &'r dyn LexicalReasoner,
-    frames: &'r Frames,
+    frames: &'r Frames<'r>,
     budget: SampleBudget,
 ) -> impl Iterator<Item = ProbeCase> + 'r {
     let count = reasoner.concept_count().value as usize;
@@ -431,12 +434,12 @@ fn answered(result: &ProcessResult) -> bool {
 /// `UnknownVocabulary` frame naming those entities. Re-generated from the
 /// realization ontology, so detecting it is structural (a frame identity), not an
 /// authored answer literal.
-fn realizer_gap_surface(labels: &[String]) -> String {
+fn realizer_gap_surface(labels: &[String], lang: &dyn Language) -> String {
     let mut content = ResponseContent::new(ResponseFrame::UnknownVocabulary);
     for l in labels {
         content = content.with_entity(l);
     }
-    realize::realize(&content)
+    realize::realize(&content, lang)
 }
 
 /// Does the response claim ignorance of a KNOWN concept? — the FALSE-NEGATION
@@ -444,18 +447,25 @@ fn realizer_gap_surface(labels: &[String]) -> String {
 /// non-empty subset of the known labels (the whole set, as the abstain branch
 /// names them, or any single known label). A concept the graph KNOWS must never
 /// be surfaced as an unknown word.
-fn claims_ignorance_of_known(result: &ProcessResult, known: &[String]) -> bool {
+fn claims_ignorance_of_known(
+    result: &ProcessResult,
+    known: &[String],
+    lang: &dyn Language,
+) -> bool {
     if known.is_empty() {
         return false;
     }
     // The full-set gap surface (the abstain branch names every queried entity).
-    if contains_norm(&result.response, &realizer_gap_surface(known)) {
+    if contains_norm(&result.response, &realizer_gap_surface(known, lang)) {
         return true;
     }
     // Any single known label surfaced as an unknown word.
-    known
-        .iter()
-        .any(|k| contains_norm(&result.response, &realizer_gap_surface(&core_slice(k))))
+    known.iter().any(|k| {
+        contains_norm(
+            &result.response,
+            &realizer_gap_surface(&core_slice(k), lang),
+        )
+    })
 }
 
 fn core_slice(k: &str) -> Vec<String> {
@@ -480,14 +490,14 @@ fn leaks_known_into_unresolved(result: &ProcessResult, known: &[String]) -> bool
 /// Does the response FALSELY affirm one of the pair is-a the other? — the guard
 /// that a non-edge is never answered with a fabricated Yes. Checks the
 /// realizer's affirmative copula surface for both orders.
-fn false_affirms_pair(result: &ProcessResult, known: &[String]) -> bool {
+fn false_affirms_pair(result: &ProcessResult, known: &[String], lang: &dyn Language) -> bool {
     if known.len() < 2 {
         return false;
     }
     let a = &known[0];
     let b = &known[1];
-    let fwd = realize::sentence_relation(a, b, None);
-    let rev = realize::sentence_relation(b, a, None);
+    let fwd = realize::sentence_relation(a, b, None, lang);
+    let rev = realize::sentence_relation(b, a, None, lang);
     answered(result)
         && (contains_norm(&result.response, &fwd) || contains_norm(&result.response, &rev))
 }
@@ -495,7 +505,7 @@ fn false_affirms_pair(result: &ProcessResult, known: &[String]) -> bool {
 /// THE STRUCTURAL CHECKER: evaluate the expected faithfulness property against
 /// the turn's typed [`ChatOutcome`], its `unresolved` set, and realizer-generated
 /// reference surfaces — never a hardcoded answer.
-pub fn check(result: &ProcessResult, expected: &Expected) -> Verdict {
+pub fn check(result: &ProcessResult, expected: &Expected, lang: &dyn Language) -> Verdict {
     match expected {
         Expected::ContainsGloss(gloss) => {
             if !answered(result) {
@@ -507,10 +517,10 @@ pub fn check(result: &ProcessResult, expected: &Expected) -> Verdict {
             }
         }
         Expected::Affirms { subject, target } => {
-            let affirmation = realize::sentence_relation(subject, target, None);
+            let affirmation = realize::sentence_relation(subject, target, None, lang);
             if !answered(result) {
                 Verdict::Fail("is-a: abstained on a true is-a edge".into())
-            } else if claims_ignorance_of_known(result, core_slice(target).as_slice()) {
+            } else if claims_ignorance_of_known(result, core_slice(target).as_slice(), lang) {
                 Verdict::Fail("is-a: claims ignorance of a KNOWN ancestor".into())
             } else if contains_norm(&result.response, &affirmation) {
                 Verdict::Pass
@@ -521,8 +531,8 @@ pub fn check(result: &ProcessResult, expected: &Expected) -> Verdict {
             }
         }
         Expected::DeniesDirectional { subject, object } => {
-            let neg = realize::realize_negation(subject, object, None);
-            let affirm = realize::sentence_relation(subject, object, None);
+            let neg = realize::realize_negation(subject, object, None, lang);
+            let affirm = realize::sentence_relation(subject, object, None, lang);
             if contains_norm(&result.response, &neg) {
                 Verdict::Pass
             } else if answered(result) && contains_norm(&result.response, &affirm) {
@@ -532,9 +542,9 @@ pub fn check(result: &ProcessResult, expected: &Expected) -> Verdict {
             }
         }
         Expected::DeniesOrAbstains { known } | Expected::Abstains { known } => {
-            if false_affirms_pair(result, known) {
+            if false_affirms_pair(result, known, lang) {
                 Verdict::Fail("non-edge: FALSE Yes over an unrelated pair".into())
-            } else if claims_ignorance_of_known(result, known) {
+            } else if claims_ignorance_of_known(result, known, lang) {
                 Verdict::Fail("non-edge: FALSE NEGATION — claims not to know KNOWN concepts".into())
             } else if leaks_known_into_unresolved(result, known) {
                 Verdict::Fail("non-edge: a KNOWN concept leaked into `unresolved`".into())
@@ -550,7 +560,7 @@ pub fn check(result: &ProcessResult, expected: &Expected) -> Verdict {
 /// (tokenize / parse), `reasoner` the lexical-reasoning surface.
 pub fn run_case(lang: &Lexicon, reasoner: &dyn LexicalReasoner, case: &ProbeCase) -> Verdict {
     let result = process_with_reasoner(lang, reasoner, &case.question);
-    check(&result, &case.expected)
+    check(&result, &case.expected, lang)
 }
 
 /// A per-class tally of failures — the corpus lane's RED breakdown.
@@ -602,7 +612,7 @@ impl FailureBreakdown {
 pub fn evaluate(
     lang: &Lexicon,
     reasoner: &dyn LexicalReasoner,
-    frames: &Frames,
+    frames: &Frames<'_>,
     budget: SampleBudget,
 ) -> FailureBreakdown {
     let mut breakdown = FailureBreakdown::default();
@@ -645,7 +655,7 @@ pub fn evaluate(
 pub fn evaluate_parallel<R: LexicalReasoner>(
     lang: &Lexicon,
     build_reasoner: impl Fn() -> R + Sync + Send,
-    frames: &Frames,
+    frames: &Frames<'_>,
     budget: SampleBudget,
 ) -> FailureBreakdown {
     let generation_reasoner = build_reasoner();
@@ -724,7 +734,7 @@ pub struct ChatFaithfullyRealizesTheOntology;
 impl Axiom for ChatFaithfullyRealizesTheOntology {
     fn verify(&self) -> pr4xis::logic::proof::Verdict {
         let english = english_sample_static();
-        let frames = Frames::from_realization();
+        let frames = Frames::for_language(english_sample_static());
         // The witness graph IS the sample English substrate — the reasoner and
         // the linguistic substrate coincide (the embedded-only case).
         let breakdown = evaluate(
@@ -789,7 +799,7 @@ impl Axiom for ChatFaithfullyRealizesTheLoadedLexicons {
         use pr4xis_domains::cognitive::linguistics::composed::ComposedReasoner;
 
         let english = english_sample_static();
-        let frames = Frames::from_realization();
+        let frames = Frames::for_language(english_sample_static());
         let Ok(onto) = lexicon_runtime_ontology_from_lmf(
             WITNESS_LEXICON_LMF,
             OntologyName::new_static("witness_lexicon"),
@@ -832,7 +842,7 @@ mod tests {
         let breakdown = evaluate(
             english_sample_static(),
             english_sample_static(),
-            &Frames::from_realization(),
+            &Frames::for_language(english_sample_static()),
             SampleBudget::witness(CAPABILITY_SEED),
         );
         assert!(
@@ -865,7 +875,7 @@ mod tests {
         let breakdown = evaluate(
             english,
             &composed,
-            &Frames::from_realization(),
+            &Frames::for_language(english_sample_static()),
             SampleBudget::witness(CAPABILITY_SEED),
         );
         assert!(
@@ -1639,7 +1649,7 @@ mod tests {
         // The conflation bug's surface: "I do not know the words cat, dog" while
         // cat, dog are KNOWN → the realizer's own gap frame over the known set.
         let false_neg = ProcessResult {
-            response: realizer_gap_surface(&known),
+            response: realizer_gap_surface(&known, english_sample_static()),
             user_act: SpeechAct::Question,
             system_act: SpeechAct::Assertion,
             duration_us: 0,
@@ -1658,7 +1668,8 @@ mod tests {
                 &false_neg,
                 &Expected::DeniesOrAbstains {
                     known: known.clone()
-                }
+                },
+                english_sample_static(),
             ),
             Verdict::Fail("non-edge: FALSE NEGATION — claims not to know KNOWN concepts".into()),
             "a false vocab-gap over known concepts must FAIL, not pass"
@@ -1681,7 +1692,12 @@ mod tests {
             definition_provenance: None,
         };
         assert!(
-            check(&honest, &Expected::DeniesOrAbstains { known }).is_pass(),
+            check(
+                &honest,
+                &Expected::DeniesOrAbstains { known },
+                english_sample_static()
+            )
+            .is_pass(),
             "an honest abstain naming no known concept as unknown must PASS"
         );
     }

@@ -7,6 +7,7 @@ use super::lexicon::pos::*;
 use super::morphology::MorphologicalRule;
 use super::orthography::WritingSystem;
 use crate::cognitive::linguistics::lambek::pregroup::{self, PregroupType};
+use crate::cognitive::linguistics::lambek::types::{LambekType, svo};
 use crate::formal::math::quantity::value::Quantity;
 use crate::social::software::markup::xml::lmf::ontology as lmf;
 
@@ -106,6 +107,331 @@ pub trait Language {
     fn max_known_surface_words(&self) -> usize {
         1
     }
+
+    // ---------------------------------------------------------------------
+    // Per-language grammar and NLG choices.
+    //
+    // Each is a DEFAULT method, so the parser and the realiser stay
+    // language-agnostic and a new language overrides only what differs.
+    // Further hooks (clitic `segment`, agreement, …) land here with their
+    // consumers as the grammar layer grows.
+    //
+    // The defaults are the DEGENERATE values — the unmarked category, the
+    // absent marker — never one language's. A language that has the thing
+    // supplies it through its own [`GrammarProfile`]; a language that does
+    // not (Hebrew has no indefinite article) keeps the default and the
+    // consumer degrades honestly rather than emitting another language's
+    // morpheme.
+    // ---------------------------------------------------------------------
+
+    /// The category an ATTRIBUTIVE adjective takes. Default `N/N`
+    /// (prenominal — the adjective takes its noun on the right); a language
+    /// whose attributive adjective FOLLOWS its noun overrides with
+    /// [`svo::adjective_postnominal`] (`N\N`). Dryer (2013), *WALS* ch. 87
+    /// "Order of Adjective and Noun" — the two orders are the two majority
+    /// coordinates, so this is a per-language selection, not an exception.
+    fn adjective_type(&self) -> LambekType {
+        svo::adjective()
+    }
+
+    /// The category a SENTENCE-INITIAL question word projects, when this
+    /// language marks interrogation with one. Default `None` — no such word;
+    /// the tokenizer then falls through to its generic copula-fronting
+    /// branch, so a language without the construction is unaffected.
+    ///
+    /// Hebrew supplies the polar particle האם (`(S[q]/N)/N`,
+    /// [`svo::polar_question_particle`]) and the definitional מה/מי
+    /// (`S[wq]/N`, [`svo::definitional_wh`]).
+    fn sentence_initial_question_type(&self, _word: &str) -> Option<LambekType> {
+        None
+    }
+
+    /// Is `word` a spelled-out form of this language's COVERT present-tense
+    /// copula — a pronominal/demonstrative element standing where a copular
+    /// verb would in a language whose present-tense copular clause is
+    /// verbless? Default `false`: a language with an overt copular verb has
+    /// no such element, and the tokenizer's normalization is then a no-op.
+    ///
+    /// Hebrew's are the pronominal copulas הוא/היא/הם/הן ("כלב הוא יונק")
+    /// and the demonstrative copulas זה/זאת/זו/זהו/זוהי ("מה זה כלב") —
+    /// Glinert (1989), *The Grammar of Modern Hebrew*, §5.1 (the verbless
+    /// present-tense copular clause and its optional pronominal copula).
+    fn is_covert_copula(&self, _word: &str) -> bool {
+        false
+    }
+
+    /// Does this language form its present-tense copular clause WITHOUT a
+    /// verb — is "כלב יונק" ("a dog \[is\] a mammal") a complete clause rather
+    /// than only a nominal compound? Default `false`.
+    ///
+    /// Distinct from [`is_covert_copula`](Self::is_covert_copula), which asks
+    /// whether a PARTICULAR WORD spells such a copula out: a language can
+    /// have the verbless clause with no optional spell-out at all (Russian's
+    /// present tense), so the two are separate declarations rather than one
+    /// derived from the other. Stassen (1997), *Intransitive Predication*,
+    /// Oxford University Press, ch. 3 — zero-copula (juxtaposition) is one of
+    /// the cross-linguistically standard nominal-predication strategies;
+    /// Glinert (1989), *The Grammar of Modern Hebrew*, §5.1, for Hebrew.
+    ///
+    /// Read by the consumers that would otherwise treat a PREDICATE-LESS
+    /// token stream as necessarily a noun phrase.
+    fn has_verbless_copular_clause(&self) -> bool {
+        false
+    }
+
+    /// The surface of this language's present-tense copula, for GENERATION
+    /// ("is", "הוא"). Default `""` — the honest empty value for a language
+    /// this trait has no copula surface for; the realiser then composes the
+    /// bare juxtaposition rather than another language's morpheme.
+    ///
+    /// One invariant surface, not an agreement paradigm: person/number/gender
+    /// agreement needs features the lexicon does not carry yet (there is no
+    /// `Gender` on `LexicalEntry`), so a language whose copula inflects gets
+    /// its unmarked (3rd-person-singular-masculine) form here. Tracked as a
+    /// deliberate gap, not hidden.
+    fn copula(&self) -> &str {
+        ""
+    }
+
+    /// The surface of this language's clausal NEGATOR ("not", "לא").
+    /// Default `""` — see [`copula`](Self::copula).
+    fn negator(&self) -> &str {
+        ""
+    }
+
+    /// The surface that AFFIRMS before a positive answer ("Yes.", "כן.").
+    /// Default `""` — see [`copula`](Self::copula).
+    fn affirmation_marker(&self) -> &str {
+        ""
+    }
+
+    /// The surface that DENIES before a negative answer ("No,", "לא,").
+    /// Default `""` — see [`copula`](Self::copula).
+    fn denial_marker(&self) -> &str {
+        ""
+    }
+
+    /// The INDEFINITE ARTICLE `word` takes, INCLUDING its trailing space, or
+    /// `""` when this language has none (Hebrew) or the word takes none.
+    /// Default `""`: the article is a language-particular morpheme, and the
+    /// article-less realization is the honest degradation.
+    fn indefinite_article(&self, _word: &str) -> &'static str {
+        ""
+    }
+
+    /// Does an initial CAPITAL mark a word as a proper name in this
+    /// language's writing system — the propriety cue the realiser uses to
+    /// suppress a determiner ("Fido", not "*a Fido")?
+    ///
+    /// DERIVED, not declared: capitalization can only carry the contrast in
+    /// a BICAMERAL script — one whose loaded character inventory has an
+    /// uppercase letter at all. Hebrew's script is unicameral (Aleph–Tav,
+    /// no case), so the cue is unavailable there and this correctly reports
+    /// `false` without Hebrew having to say so. Daniels & Bright (1996),
+    /// *The World's Writing Systems* — the bicameral/unicameral distinction.
+    fn capitalization_marks_propriety(&self) -> bool {
+        script_is_bicameral(&self.writing_system())
+    }
+
+    /// Realize a POLAR (yes/no) copular question over two already-realized
+    /// nominal surfaces. Default: COPULA FRONTING — the copula raised to
+    /// clause-initial position (Huddleston & Pullum 2002, *The Cambridge
+    /// Grammar of the English Language*, Ch. 11: subject-auxiliary
+    /// inversion), the construction [`svo::question_copula`] types.
+    ///
+    /// A language that marks the polar question with a sentence-initial
+    /// PARTICLE over a verbless clause overrides ("האם כלב הוא יונק?" —
+    /// [`svo::polar_question_particle`]).
+    fn realize_copula_question(&self, subject: &str, complement: &str) -> String {
+        format!("{} {subject} {complement}?", self.copula())
+    }
+
+    /// Every CILI interlingual index `word` expresses in this language,
+    /// deduplicated — the LEFT half of [`translate`]. Default empty: a
+    /// language whose lexicon carries no interlingual index reports none
+    /// rather than inventing an alignment.
+    fn ili_of(&self, _word: &str) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Every word in this language expressing the CILI interlingual index
+    /// `ili`, deduplicated — the RIGHT half of [`translate`]. Default empty,
+    /// for the same reason as [`ili_of`](Self::ili_of).
+    fn words_for_ili(&self, _ili: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Does `writing`'s loaded character inventory contain an UPPERCASE letter —
+/// is the script BICAMERAL (Latin, Greek, Cyrillic) rather than unicameral
+/// (Hebrew, Arabic, Devanagari)? Daniels & Bright (1996), *The World's
+/// Writing Systems*, Oxford University Press — the case distinction is a
+/// property of the script, not of the language written in it.
+///
+/// The one derivation behind
+/// [`Language::capitalization_marks_propriety`]: an initial capital can
+/// only signal a proper name where the script HAS an initial capital to
+/// spend.
+pub fn script_is_bicameral(writing: &WritingSystem) -> bool {
+    use crate::cognitive::linguistics::symbols::character::UnicodeCategory;
+    writing
+        .script
+        .characters
+        .iter()
+        .any(|c| c.category == UnicodeCategory::UppercaseLetter)
+}
+
+/// Translate `word` from one language to another through the shared
+/// Collaborative InterLingual Index — `word` → its ILI ids in `from` → the
+/// words expressing those same ILIs in `to`. Works in both directions.
+///
+/// This is the OntoLex-Lemon payoff made operational: ONE ontology (the
+/// concepts, keyed by `ili`), MANY lexicons (the per-language surfaces). No
+/// bilingual dictionary is consulted and none exists in the tree — every
+/// pair falls out of the two lexicons' own alignment to the same
+/// interlingual index (Bond & Foster 2013, "Linking and Extending an Open
+/// Multilingual Wordnet", ACL 2013, pp. 1352–1362 — the OMW design this
+/// realizes; Vossen 1998, *EuroWordNet*, Kluwer — the ILI as the
+/// cross-lingual pivot).
+///
+/// Honest by construction: a word whose ili does not resolve in `to` yields
+/// nothing, never a guess.
+pub fn translate(word: &str, from: &dyn Language, to: &dyn Language) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for ili in from.ili_of(word) {
+        for w in to.words_for_ili(&ili) {
+            if !out.contains(&w) {
+                out.push(w);
+            }
+        }
+    }
+    out
+}
+
+/// How a language forms a POLAR (yes/no) question — the datum
+/// [`Language::realize_copula_question`] dispatches on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PolarQuestionForm {
+    /// The copula is FRONTED over the subject (subject-auxiliary inversion):
+    /// "is a dog a mammal?". Huddleston & Pullum (2002), *The Cambridge
+    /// Grammar of the English Language*, Ch. 11.
+    CopulaFronting,
+    /// A sentence-initial interrogative PARTICLE introduces the clause,
+    /// which keeps its declarative order: "האם כלב הוא יונק?". Glinert
+    /// (1989), *The Grammar of Modern Hebrew*, §14.1 (האם, the formal
+    /// yes/no question marker).
+    InitialParticle(&'static str),
+}
+
+/// A language's INDEFINITE ARTICLE rule, when it has one — the datum
+/// [`Language::indefinite_article`] reads.
+///
+/// Phonologically conditioned allomorphy only (English a/an, Quirk et al.
+/// 1985 §5.36): a language whose article also inflects for gender or number
+/// needs features `LexicalEntry` does not carry yet, and is deliberately out
+/// of scope rather than half-modelled here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndefiniteArticleRule {
+    /// The allomorph before a vowel-initial word, with its trailing space.
+    pub before_vowel: &'static str,
+    /// The allomorph elsewhere, with its trailing space.
+    pub elsewhere: &'static str,
+    /// The letters that select `before_vowel`.
+    pub vowel_letters: &'static str,
+}
+
+/// Which question category a SENTENCE-INITIAL question word projects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SentenceInitialQuestion {
+    /// A polar (yes/no) particle over two bare nouns —
+    /// [`svo::polar_question_particle`], `(S[q]/N)/N`.
+    Polar,
+    /// A definitional wh word over one bare noun —
+    /// [`svo::definitional_wh`], `S[wq]/N`.
+    Definitional,
+}
+
+impl SentenceInitialQuestion {
+    /// The Lambek category this question class projects to.
+    pub fn lambek_type(self) -> LambekType {
+        match self {
+            Self::Polar => svo::polar_question_particle(),
+            Self::Definitional => svo::definitional_wh(),
+        }
+    }
+}
+
+/// The per-language GRAMMAR and NLG choices a [`Lexicon`] carries — the data
+/// behind every [`Language`] hook above whose value differs between
+/// languages. Carried on [`LanguageIdentity`] for the same reason the name
+/// and code are: the shared `impl Language for Lexicon` is ONE impl, so
+/// "which grammar is this?" must be a constructor argument, never a type.
+///
+/// [`Lexicon`]: crate::cognitive::linguistics::english::ontology::Lexicon
+#[derive(Debug, Clone)]
+pub struct GrammarProfile {
+    /// The category an attributive adjective takes —
+    /// [`Language::adjective_type`].
+    pub adjective_type: fn() -> LambekType,
+    /// The sentence-initial question words and the category each projects —
+    /// [`Language::sentence_initial_question_type`]. Empty for a language
+    /// with no such word.
+    pub sentence_initial_question_words: &'static [(&'static str, SentenceInitialQuestion)],
+    /// The spelled-out forms of a covert present-tense copula —
+    /// [`Language::is_covert_copula`]. Empty for a language with an overt
+    /// copular verb.
+    pub covert_copulas: &'static [&'static str],
+    /// Whether the present-tense copular clause is VERBLESS —
+    /// [`Language::has_verbless_copular_clause`]. Declared separately from
+    /// `covert_copulas` because the two are independent facts.
+    pub verbless_copular_clause: bool,
+    /// The present-tense copula's generation surface — [`Language::copula`].
+    pub copula: &'static str,
+    /// The clausal negator — [`Language::negator`].
+    pub negator: &'static str,
+    /// The affirmation marker — [`Language::affirmation_marker`].
+    pub affirmation_marker: &'static str,
+    /// The denial marker — [`Language::denial_marker`].
+    pub denial_marker: &'static str,
+    /// The indefinite-article rule, or `None` for a language with no
+    /// indefinite article (Hebrew) — [`Language::indefinite_article`].
+    pub indefinite_article: Option<IndefiniteArticleRule>,
+    /// How a polar question is formed —
+    /// [`Language::realize_copula_question`].
+    pub polar_question: PolarQuestionForm,
+}
+
+/// English's [`GrammarProfile`] — the values that were hardcoded as literals
+/// in the tokenizer and the realiser before the grammar layer was
+/// parameterized (`"is"`, `"not"`, `"Yes."`, `"No,"`, the a/an rule, the
+/// prenominal `N/N` adjective, copula fronting). Named as English's, so
+/// nothing here is mistaken for a universal.
+pub fn english_grammar() -> GrammarProfile {
+    GrammarProfile {
+        adjective_type: svo::adjective,
+        // English's interrogatives are typed from their loaded OLiA class
+        // through the OLiA→CCG functor (`category_projection`), not from a
+        // per-language word list — so this stays empty and the tokenizer's
+        // existing clause-initial branches decide, byte-identically.
+        sentence_initial_question_words: &[],
+        // English's present-tense copula is overt ("is"), so there is no
+        // covert copula to spell out — and no verbless copular clause: a
+        // predicate-less English N N stream really is a nominal compound.
+        covert_copulas: &[],
+        verbless_copular_clause: false,
+        copula: "is",
+        negator: "not",
+        affirmation_marker: "Yes.",
+        denial_marker: "No,",
+        // Quirk et al. (1985), *A Comprehensive Grammar of the English
+        // Language*, §5.36: a/an is phonologically conditioned.
+        indefinite_article: Some(IndefiniteArticleRule {
+            before_vowel: "an ",
+            elsewhere: "a ",
+            vowel_letters: "aeiou",
+        }),
+        polar_question: PolarQuestionForm::CopulaFronting,
+    }
 }
 
 /// The identity of the language a [`Lexicon`] carries — the per-language values
@@ -134,6 +460,10 @@ pub struct LanguageIdentity {
     /// participle, plural) are keyed to the English route and run only when
     /// it is wired.
     pub lemmatizer: Option<super::morphology::lemmatizer::Language>,
+    /// The per-language grammar and NLG choices the shared
+    /// `impl Language for Lexicon` reads for every hook whose value differs
+    /// between languages — see [`GrammarProfile`].
+    pub grammar: GrammarProfile,
 }
 
 /// English's [`LanguageIdentity`] — the values the concrete `English` type used
@@ -145,6 +475,7 @@ pub fn english_identity() -> LanguageIdentity {
         name: "English",
         code: "en",
         lemmatizer: Some(super::morphology::lemmatizer::Language::English),
+        grammar: english_grammar(),
     }
 }
 

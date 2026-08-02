@@ -61,7 +61,7 @@ pub fn tokenize(text: &str, language: &dyn Language) -> Vec<TypedToken> {
     let words = correct_unknown_word_surfaces(words, &quoted, vocab, language, &|_| false, 1);
     let (words, forcing, sentence_initial) =
         collapse_capitalized_runs(words, quoted, sentence_initial, &|_| false);
-    words
+    let mut tokens: Vec<TypedToken> = words
         .iter()
         .enumerate()
         .map(|(i, word)| {
@@ -77,7 +77,9 @@ pub fn tokenize(text: &str, language: &dyn Language) -> Vec<TypedToken> {
                 expression_use: forcing[i].expression_use(),
             }
         })
-        .collect()
+        .collect();
+    drop_covert_copula(&mut tokens, language);
+    tokens
 }
 
 /// Split surface text into tokens, KEEPING loaded math-operator glyphs as their
@@ -1013,7 +1015,7 @@ fn is_transitive_verb_leaf(word: &str, language: &dyn Language) -> bool {
     language
         .lexical_lookup_all(&word.to_lowercase())
         .iter()
-        .any(|entry| entry_categories(entry).contains(&svo_types::transitive_verb()))
+        .any(|entry| entry_categories(entry, language).contains(&svo_types::transitive_verb()))
 }
 
 /// Is `word` a DETERMINER — checked against its PRIMARY loaded reading only
@@ -2477,7 +2479,7 @@ pub fn tokenize_with_alternatives_registry_aware(
         // "backed") whose adjective entry is not the primary.
         let mut alt_types: Vec<LambekType> = Vec::new();
         for entry in &all_entries {
-            for t in entry_categories(entry) {
+            for t in entry_categories(entry, language) {
                 if t != primary_type && !alt_types.contains(&t) {
                     alt_types.push(t);
                 }
@@ -3023,6 +3025,7 @@ pub fn tokenize_with_alternatives_registry_aware(
         alternatives.push(alt_types);
     }
 
+    drop_covert_copula_with_alts(&mut tokens, &mut alternatives, language);
     (tokens, alternatives)
 }
 
@@ -3094,7 +3097,7 @@ pub fn tokenize_ontological_registry_aware(
     );
     let (words, forcing, sentence_initial) =
         collapse_capitalized_runs(words, quoted, sentence_initial, is_registry_known);
-    words
+    let mut tokens: Vec<Token> = words
         .iter()
         .enumerate()
         .map(|(i, word)| {
@@ -3121,7 +3124,9 @@ pub fn tokenize_ontological_registry_aware(
                 expression_use: forcing[i].expression_use(),
             }
         })
-        .collect()
+        .collect();
+    drop_covert_copula_typed(&mut tokens, language);
+    tokens
 }
 
 /// Assign a Lambek type to a word using the language's lexicon.
@@ -3193,6 +3198,17 @@ fn assign_type(
 
     // Question-forming: clause-initial copulas/auxiliaries
     if is_clause_initial {
+        // A language that marks interrogation with a sentence-initial
+        // QUESTION WORD over a verbless clause (Hebrew האם / מה / מי) types
+        // it from its own grammar profile — checked BEFORE the generic
+        // copula-fronting branch below, which presupposes an overt copula
+        // this construction does not have. A language with no such word
+        // (English: `sentence_initial_question_words` is empty) gets `None`
+        // and falls through unchanged.
+        if let Some(ty) = language.sentence_initial_question_type(word) {
+            return ty;
+        }
+
         if pos.is_some_and(|p| p.is_question_forming()) {
             return svo_types::question_copula();
         }
@@ -3219,7 +3235,7 @@ fn assign_type(
     // (it can still reduce with intransitive sentences via partial application).
     // The grammar resolves ambiguity through successful derivation.
     if let Some(best) = select_best_entry(&entries) {
-        return pos_to_lambek(best);
+        return pos_to_lambek(best, language);
     }
 
     // Noisy channel: by this point [`correct_unknown_word_surfaces`] has
@@ -3302,7 +3318,7 @@ fn try_spelling_correction(word: &str, language: &dyn Language) -> Option<(Strin
         return None;
     }
     let entry = language.lexical_lookup(corrected)?;
-    Some((corrected.to_string(), pos_to_lambek(&entry)))
+    Some((corrected.to_string(), pos_to_lambek(&entry, language)))
 }
 
 /// Is `word` PROBABLY an acronym/initialism rather than a misspelling —
@@ -3717,25 +3733,147 @@ fn olia_key(
 /// (sentence-initial question vs medial copula vs pre-adjective), resolved by
 /// [`assign_type`]; its default medial reading `copula()` is grammar logic, not
 /// a class→category map, so it stays here rather than as a functor row.
+/// The ATTRIBUTIVE-adjective row is the one loaded category whose value is a
+/// per-language choice rather than a universal: the functor's `Adjective`
+/// rows are CCGbank-grounded and therefore ENGLISH-ordered (`N/N`,
+/// prenominal), while the OLiA class they are keyed by is cross-linguistic.
+/// So the row is re-pointed through
+/// [`Language::adjective_type`](crate::cognitive::linguistics::language::Language::adjective_type)
+/// — `N\N` for a postnominal-adjective language like Hebrew (Dryer 2013,
+/// *WALS* ch. 87). English's hook returns the same `N/N` the row already
+/// carries, so this substitution is the identity for English and the loaded
+/// table stays the source of the category inventory.
+///
+/// The PREDICATIVE row (`NP\S[adj]`) is untouched: predication is not what
+/// the adjective-noun order parameter governs.
 fn entry_categories(
     entry: &crate::cognitive::linguistics::lexicon::pos::LexicalEntry,
+    language: &dyn Language,
 ) -> Vec<LambekType> {
     use crate::cognitive::linguistics::lexicon::pos::LexicalEntry;
     if let LexicalEntry::Copula(_) = entry {
         return vec![svo_types::copula()];
     }
     let (fragment, valency) = olia_key(entry);
-    category_projection::categories_for_class_valency(fragment, valency)
+    let rows = category_projection::categories_for_class_valency(fragment, valency);
+    if !matches!(entry, LexicalEntry::Adjective(_)) {
+        return rows;
+    }
+    let attributive = svo_types::adjective();
+    let language_attributive = language.adjective_type();
+    rows.into_iter()
+        .map(|t| {
+            if t == attributive {
+                language_attributive.clone()
+            } else {
+                t
+            }
+        })
+        .collect()
 }
 
 /// A lexical entry's PRIMARY Lambek category — the FIRST loaded row of
 /// [`entry_categories`]; the remaining rows are chart alternatives, so the
 /// chart (never entry order) decides the winning reading.
-fn pos_to_lambek(entry: &crate::cognitive::linguistics::lexicon::pos::LexicalEntry) -> LambekType {
-    entry_categories(entry)
+fn pos_to_lambek(
+    entry: &crate::cognitive::linguistics::lexicon::pos::LexicalEntry,
+    language: &dyn Language,
+) -> LambekType {
+    entry_categories(entry, language)
         .into_iter()
         .next()
         .unwrap_or_else(svo_types::noun)
+}
+
+/// Is the token at `i` a COVERT COPULA spelled out between two nominals —
+/// the one condition all three `drop_covert_copula*` variants share?
+///
+/// Modern Hebrew's present-tense copular clause is VERBLESS (Glinert 1989,
+/// *The Grammar of Modern Hebrew*, §5.1); the pronominal copulas הוא/היא/הם/הן
+/// and the demonstrative copulas זה/זאת/זו optionally spell the copula out
+/// ("כלב הוא יונק"). Dropping one lets "X הוא Y" parse exactly like the
+/// juxtaposed "X Y" the zero-copula analysis assigns, with no copula category
+/// and no new reduction rule.
+///
+/// The guard is what keeps the pronoun's ORDINARY use intact: a noun (or a
+/// definitional wh word — "מה זה כלב" → "מה כלב") must precede AND a noun must
+/// follow. Sentence-initial "הוא רץ" ("he runs") has nothing on its left and
+/// is untouched; "כלב הוא רץ" has a verb on its right and is untouched.
+/// A no-op for a language whose
+/// [`is_covert_copula`](crate::cognitive::linguistics::language::Language::is_covert_copula)
+/// is the default `false` — so English is unaffected.
+fn is_covert_copula_between_nominals(
+    word: &str,
+    left: &LambekType,
+    right: &LambekType,
+    language: &dyn Language,
+) -> bool {
+    language.is_covert_copula(word)
+        && *right == svo_types::noun()
+        && (*left == svo_types::noun() || *left == svo_types::definitional_wh())
+}
+
+/// Drop every spelled-out covert copula from a [`TypedToken`] stream — see
+/// [`is_covert_copula_between_nominals`] for the construction and the guard.
+fn drop_covert_copula(tokens: &mut Vec<TypedToken>, language: &dyn Language) {
+    let mut i = 1;
+    while i + 1 < tokens.len() {
+        if is_covert_copula_between_nominals(
+            &tokens[i].word,
+            &tokens[i - 1].lambek_type,
+            &tokens[i + 1].lambek_type,
+            language,
+        ) {
+            tokens.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+}
+
+/// [`drop_covert_copula`] over the (tokens, alternatives) pair — the SAME
+/// index is removed from BOTH lists, since the chart reducer reads them
+/// positionally and a length or offset mismatch would mis-type every token
+/// after the drop.
+fn drop_covert_copula_with_alts(
+    tokens: &mut Vec<TypedToken>,
+    alternatives: &mut Vec<Vec<LambekType>>,
+    language: &dyn Language,
+) {
+    let mut i = 1;
+    while i + 1 < tokens.len() {
+        if is_covert_copula_between_nominals(
+            &tokens[i].word,
+            &tokens[i - 1].lambek_type,
+            &tokens[i + 1].lambek_type,
+            language,
+        ) {
+            tokens.remove(i);
+            if i < alternatives.len() {
+                alternatives.remove(i);
+            }
+        } else {
+            i += 1;
+        }
+    }
+}
+
+/// [`drop_covert_copula`] over the ONTOLOGICAL [`Token`] stream (sense + POS
+/// + type), for the `tokenize_ontological*` entry points.
+fn drop_covert_copula_typed(tokens: &mut Vec<Token>, language: &dyn Language) {
+    let mut i = 1;
+    while i + 1 < tokens.len() {
+        if is_covert_copula_between_nominals(
+            &tokens[i].word,
+            &tokens[i - 1].lambek_type,
+            &tokens[i + 1].lambek_type,
+            language,
+        ) {
+            tokens.remove(i);
+        } else {
+            i += 1;
+        }
+    }
 }
 
 #[cfg(test)]

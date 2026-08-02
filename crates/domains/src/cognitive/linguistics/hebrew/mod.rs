@@ -37,7 +37,9 @@ use alloc::{format, string::String, string::ToString, vec, vec::Vec};
 use hashbrown::{HashMap, HashSet};
 
 use crate::cognitive::linguistics::english::{Concept, ConceptId, Lexicon, WordnetRelations};
-use crate::cognitive::linguistics::language::LanguageIdentity;
+use crate::cognitive::linguistics::language::{
+    GrammarProfile, LanguageIdentity, PolarQuestionForm, SentenceInitialQuestion,
+};
 use crate::cognitive::linguistics::lexicon::pos::LexicalEntry;
 use crate::social::software::markup::xml::lmf::ontology as lmf;
 
@@ -64,6 +66,58 @@ pub fn hebrew_identity() -> LanguageIdentity {
         name: "Hebrew",
         code: "he",
         lemmatizer: None,
+        grammar: hebrew_grammar(),
+    }
+}
+
+/// Modern Hebrew's [`GrammarProfile`] — the per-language grammar and NLG
+/// choices the shared `impl Language for Lexicon` reads. Every value differs
+/// from English's, and each is the datum for one `Language` hook:
+///
+/// - **Postnominal adjective** (`N\N`): "כלב גדול" is *dog big*. Glinert
+///   (1989), *The Grammar of Modern Hebrew*, Cambridge University Press,
+///   §3.1; Coffin & Bolozky (2005), *A Reference Grammar of Modern Hebrew*,
+///   Cambridge University Press.
+/// - **Sentence-initial question words**: the polar particle האם over two
+///   bare nouns, and the definitional מה/מי over one (Glinert §14.1). Both
+///   let a VERBLESS clause reduce to a question, which is what routes the
+///   chat to the answer layer rather than the explore fallback.
+/// - **Covert copula**: Modern Hebrew's present-tense copular clause is
+///   verbless; the pronominal copulas הוא/היא/הם/הן ("כלב הוא יונק") and the
+///   demonstrative copulas זה/זאת/זו/זהו/זוהי ("מה זה כלב") optionally spell
+///   it out (Glinert §5.1). The tokenizer drops one only between two nouns,
+///   so the pronoun-as-subject reading ("הוא רץ") survives.
+/// - **Verbless copular clause**: two juxtaposed nominals are a COMPLETE
+///   present-tense clause ("כלב יונק" = "a dog is a mammal"), not only a
+///   compound — so a predicate-less Hebrew token stream must not be read as
+///   necessarily a noun phrase (Stassen 1997 ch. 3; Glinert §5.1).
+/// - **No indefinite article**: Hebrew marks definiteness with the proclitic
+///   ה־ and leaves the indefinite unmarked (Glinert §4.1) — `None`, so the
+///   realiser emits the bare noun rather than inventing a determiner.
+/// - **Polar questions by particle**, not by fronting: the clause keeps its
+///   declarative order behind האם.
+///
+/// The copula is the unmarked 3rd-person-singular-masculine הוא. Hebrew's
+/// copula really agrees with its subject in gender and number (היא/הם/הן),
+/// which needs a `Gender` feature `LexicalEntry` does not carry — a
+/// deliberately deferred gap, named here rather than papered over.
+pub fn hebrew_grammar() -> GrammarProfile {
+    GrammarProfile {
+        adjective_type: crate::cognitive::linguistics::lambek::types::svo::adjective_postnominal,
+        sentence_initial_question_words: &[
+            ("האם", SentenceInitialQuestion::Polar),
+            ("מה", SentenceInitialQuestion::Definitional),
+            ("מי", SentenceInitialQuestion::Definitional),
+        ],
+        covert_copulas: &["הוא", "היא", "הם", "הן", "זה", "זאת", "זו", "זהו", "זוהי"],
+        verbless_copular_clause: true,
+        copula: "הוא",
+        negator: "לא",
+        affirmation_marker: "כן.",
+        denial_marker: "לא,",
+        // Hebrew has no indefinite article.
+        indefinite_article: None,
+        polar_question: PolarQuestionForm::InitialParticle("האם"),
     }
 }
 

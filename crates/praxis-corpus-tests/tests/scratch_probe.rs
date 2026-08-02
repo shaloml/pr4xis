@@ -3364,7 +3364,7 @@ fn probe_directional_no_full_dump() {
         let _ = ground_loaded_set(&mut set, english);
     }
     let composed = ComposedReasoner::new(english, set);
-    let frames = Frames::from_realization();
+    let frames = Frames::for_language(english);
     let mut lines: Vec<String> = Vec::new();
     for case in probe_cases(&composed, &frames, SampleBudget::corpus(CORPUS_SEED)) {
         if !matches!(case.construct, Construct::IsADirectionalNo { .. }) {
@@ -3507,7 +3507,7 @@ fn probe_directional_no_genitive_regression_full_list() {
         let _ = ground_loaded_set(&mut set, english);
     }
     let composed = ComposedReasoner::new(english, set);
-    let frames = Frames::from_realization();
+    let frames = Frames::for_language(english);
 
     let mut n = 0usize;
     for case in probe_cases(&composed, &frames, SampleBudget::corpus(CORPUS_SEED)) {
