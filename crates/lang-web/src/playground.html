@@ -1,0 +1,208 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>pr4xis — language playground</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b35;
+    --ink: #e6e9ef; --dim: #8c94a3; --accent: #7aa2f7; --ok: #9ece6a; --warn: #e0af68;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 2rem 1rem; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 ui-sans-serif, system-ui, "Segoe UI", "Noto Sans Hebrew", sans-serif;
+  }
+  main { max-width: 52rem; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 .25rem; font-weight: 600; }
+  .sub { color: var(--dim); margin: 0 0 1.5rem; font-size: .9rem; }
+  .tabs { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
+  .tab {
+    background: var(--panel); border: 1px solid var(--line); color: var(--dim);
+    padding: .4rem .9rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: .85rem;
+  }
+  .tab[aria-selected="true"] { border-color: var(--accent); color: var(--ink); }
+  .tab small { color: var(--dim); font-size: .8em; }
+  form { display: flex; gap: .5rem; margin-bottom: .75rem; }
+  input[type=text] {
+    flex: 1; background: var(--panel); border: 1px solid var(--line); color: var(--ink);
+    padding: .7rem .9rem; border-radius: 8px; font: inherit;
+  }
+  input[type=text]:focus { outline: none; border-color: var(--accent); }
+  button[type=submit] {
+    background: var(--accent); border: 0; color: #0f1115; font: inherit; font-weight: 600;
+    padding: .7rem 1.2rem; border-radius: 8px; cursor: pointer;
+  }
+  .chips { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .chip {
+    background: transparent; border: 1px dashed var(--line); color: var(--dim);
+    padding: .3rem .7rem; border-radius: 999px; cursor: pointer; font: inherit; font-size: .85rem;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--ink); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+  section h2 { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 .6rem; font-weight: 600; }
+  .answer { font-size: 1.15rem; }
+  .meta { color: var(--dim); font-size: .82rem; margin-top: .6rem; display: flex; gap: 1rem; flex-wrap: wrap; }
+  .meta b { color: var(--ok); font-weight: 600; }
+  .meta b.no { color: var(--warn); }
+  .why { color: var(--dim); font-size: .88rem; margin-top: .6rem; font-style: italic; }
+  .tokens { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  .tokens th { text-align: start; color: var(--dim); font-weight: 500; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; padding-bottom: .4rem; }
+  .tokens td { border-top: 1px solid var(--line); padding: .45rem 0; vertical-align: top; }
+  .tokens td + td, .tokens th + th { padding-inline-start: 1rem; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85em; color: var(--accent); }
+  .none { color: var(--dim); }
+  .err { color: var(--warn); }
+</style>
+
+<main>
+  <h1>pr4xis — language playground</h1>
+  <p class="sub">One pipeline, one <code>impl Language</code>. Each tab below is a
+    <em>value</em>, not a code path — and the text direction is read from the script.</p>
+
+  <div class="tabs" id="tabs" role="tablist"></div>
+
+  <form id="ask">
+    <input type="text" id="text" autocomplete="off" placeholder="…">
+    <button type="submit">Ask</button>
+  </form>
+  <div class="chips" id="chips"></div>
+
+  <div id="out"></div>
+</main>
+
+<script>
+  // The page knows no language either: everything below is rendered from what
+  // /languages reports, so a new loader in the Rust table becomes a new tab
+  // with no edit here.
+  let LANGS = [];
+  let current = null;
+
+  const el = (t, cls, txt) => {
+    const n = document.createElement(t);
+    if (cls) n.className = cls;
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+
+  async function boot() {
+    const r = await fetch('/languages');
+    LANGS = (await r.json()).languages;
+    current = LANGS[0];
+    renderTabs();
+    selectLang(current);
+  }
+
+  function renderTabs() {
+    const tabs = document.getElementById('tabs');
+    tabs.replaceChildren();
+    for (const lang of LANGS) {
+      const b = el('button', 'tab');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.append(lang.name + ' ');
+      b.append(el('small', null, `${lang.words} words · ${lang.script}`));
+      b.onclick = () => selectLang(lang);
+      b.dataset.code = lang.code;
+      tabs.append(b);
+    }
+  }
+
+  function selectLang(lang) {
+    current = lang;
+    for (const b of document.querySelectorAll('.tab')) {
+      b.setAttribute('aria-selected', String(b.dataset.code === lang.code));
+    }
+    // THE payoff: direction is whatever the server read off the writing system.
+    const input = document.getElementById('text');
+    input.setAttribute('dir', lang.dir);
+    input.value = '';
+    input.placeholder = lang.examples[0] ?? '…';
+    document.getElementById('out').replaceChildren();
+
+    const chips = document.getElementById('chips');
+    chips.setAttribute('dir', lang.dir);
+    chips.replaceChildren();
+    for (const ex of lang.examples) {
+      const c = el('button', 'chip', ex);
+      c.type = 'button';
+      c.onclick = () => { input.value = ex; ask(); };
+      chips.append(c);
+    }
+    input.focus();
+  }
+
+  document.getElementById('ask').onsubmit = e => { e.preventDefault(); ask(); };
+
+  async function ask() {
+    const text = document.getElementById('text').value.trim();
+    if (!text) return;
+    const q = `text=${encodeURIComponent(text)}&lang=${encodeURIComponent(current.code)}`;
+    const out = document.getElementById('out');
+    out.replaceChildren(el('section', null, '…'));
+    try {
+      const [chat, api] = await Promise.all([
+        fetch('/chat?' + q).then(r => r.json()),
+        fetch('/api?' + q).then(r => r.json()),
+      ]);
+      out.replaceChildren();
+      if (chat.error) { out.append(el('section', 'err', chat.error)); return; }
+      out.append(chatPanel(chat), tokenPanel(api));
+    } catch (err) {
+      out.replaceChildren(el('section', 'err', String(err)));
+    }
+  }
+
+  function chatPanel(chat) {
+    const s = el('section');
+    s.append(el('h2', null, 'Answer'));
+    const a = el('div', 'answer', chat.response);
+    a.setAttribute('dir', chat.dir);
+    s.append(a);
+    if (chat.why) {
+      const w = el('div', 'why', chat.why);
+      w.setAttribute('dir', chat.dir);
+      s.append(w);
+    }
+    const m = el('div', 'meta');
+    m.append(el('span', null, chat.speech_act));
+    m.append(flag('parsed', chat.parsed));
+    m.append(flag('from ontology', chat.from_ontology));
+    m.append(el('span', null, `${chat.token_count} tokens · ${chat.duration_us} µs`));
+    s.append(m);
+    return s;
+  }
+
+  function flag(label, on) {
+    const span = el('span');
+    span.append(label + ' ');
+    span.append(el('b', on ? null : 'no', on ? 'yes' : 'no'));
+    return span;
+  }
+
+  function tokenPanel(api) {
+    const s = el('section');
+    s.append(el('h2', null, 'Tokens'));
+    if (api.error) { s.append(el('div', 'err', api.error)); return s; }
+    const t = el('table', 'tokens');
+    const head = el('tr');
+    for (const h of ['Word', 'POS', 'Lambek type', 'Translations']) head.append(el('th', null, h));
+    t.append(head);
+    for (const tok of api.tokens) {
+      const tr = el('tr');
+      const w = el('td', null, tok.word);
+      w.setAttribute('dir', api.dir);
+      tr.append(w);
+      tr.append(tok.pos ? el('td', null, tok.pos) : el('td', 'none', '—'));
+      tr.append(el('td', 'mono', tok.lambek));
+      const pairs = Object.entries(tok.translations ?? {});
+      tr.append(pairs.length
+        ? el('td', null, pairs.map(([code, ws]) => `${code}: ${ws.join(', ')}`).join(' · '))
+        : el('td', 'none', '—'));
+      t.append(tr);
+    }
+    s.append(t);
+    return s;
+  }
+
+  boot();
+</script>

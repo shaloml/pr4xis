@@ -28,6 +28,7 @@ members = [
     "crates/cli",
     "crates/chat",
     "crates/web",
+    "crates/lang-web",
     "crates/wasm",
 ]
 # pr4xis-e2e excluded — it drives a real browser via WebDriver and

@@ -1,0 +1,36 @@
+[package]
+name = "pr4xis-lang-web"
+version.workspace = true
+edition = "2024"
+authors = ["i-am-logger"]
+description = "Language playground for pr4xis — the chat pipeline over every loaded language, served natively"
+license = "CC-BY-NC-SA-4.0"
+repository = "https://github.com/i-am-logger/pr4xis"
+homepage = "https://pr4xis.dev"
+keywords = ["linguistics", "pr4xis", "ontology", "hebrew", "playground"]
+categories = ["web-programming", "text-processing"]
+# The page is `include_str!`-embedded, so the binary needs no runtime asset
+# directory (`pr4xis-web` serves `docs/` from disk; this one must run from
+# anywhere). `src/**/*.html` therefore has to travel with the sources.
+include = ["src/**/*.rs", "src/**/*.html", "examples/**/*.rs"]
+
+[[bin]]
+name = "lang-web"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+tiny_http = "0.12"
+# `prx` is the workspace-unified feature (the wasm and web crates already turn
+# it on): the store-bundle fast path both `english_loaded()` and
+# `hebrew_loaded()` prefer lives behind it, so a bare `-p pr4xis-lang-web`
+# build resolves the same as the workspace build — and starts in milliseconds
+# rather than re-parsing two WN-LMF XMLs.
+pr4xis-domains = { path = "../domains", features = ["prx"] }
+pr4xis-chat = { path = "../chat" }
+# Already in the workspace graph (pr4xis-domains). Used for the wire envelope
+# so Hebrew's non-ASCII surfaces are escaped by a real serializer rather than
+# by hand.
+serde_json = "1"

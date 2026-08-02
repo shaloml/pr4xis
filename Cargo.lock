@@ -1598,6 +1598,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pr4xis-lang-web"
+version = "0.29.0"
+dependencies = [
+ "pr4xis-chat",
+ "pr4xis-domains",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
 name = "pr4xis-runtime"
 version = "0.29.0"
 dependencies = [
