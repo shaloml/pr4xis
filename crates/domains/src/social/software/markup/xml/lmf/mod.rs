@@ -13,6 +13,10 @@ pub mod compact_succinct;
 // and the round-trip harness it feeds is a native CI/audit tool.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod lens;
+// The MultiWordNet concrete syntax (Pianta, Bentivogli & Girardi 2002) — a
+// SECOND surface serialization landing on the same `ontology::WordNet` the
+// WN-LMF `reader` produces, so every downstream fold is written once.
+pub mod multiwordnet;
 pub mod ontology;
 #[cfg(feature = "prx")]
 pub mod prx;

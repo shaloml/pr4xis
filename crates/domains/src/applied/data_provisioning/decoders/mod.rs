@@ -51,6 +51,12 @@ pub fn has_decoder_for(content_type: ContentType) -> bool {
         // materialized raw bytes. One reader, two content types — no dedicated
         // module/const, so it has no `DECODES` to hang on.
         CT::XmlLmfLexicon => true,
+        // The MultiWordNet interchange syntax is a SECOND concrete syntax over
+        // the same WordNet ontology, so it decodes to the same `lmf::WordNet`
+        // — through `lmf::multiwordnet::read_multiwordnet` rather than
+        // `read_wordnet`, the two syntaxes being mutually unparseable. One
+        // ontology, two readers, no dedicated module const.
+        CT::XmlMultiWordNet => true,
         CT::Owl => true,                        // owl::DECODES
         CT::XmlXsd => true,                     // xml_xsd::DECODES
         CT::Xhtml => true,                      // xhtml::DECODES

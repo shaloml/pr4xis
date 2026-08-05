@@ -54,6 +54,19 @@ pub const HEBREW_WORDNET_SOURCE: &str = "hebrew_wordnet";
 /// `ClosedClassLexicon` sibling of `english_function_words`.
 pub const HEBREW_FUNCTION_WORDS_SOURCE: &str = "hebrew_function_words";
 
+/// The registry NAME of the Hebrew GLOSS-ANCHORED extension — the Hebrew
+/// entries of the English Wiktionary, in the MultiWordNet interchange syntax.
+///
+/// `omw-he` is a small, precise satellite: 5,448 synsets, every one CILI-aligned
+/// — but it covers a fraction of Modern Hebrew, and the gaps are not exotic
+/// (`כלב` "dog" and `יונק` "mammal" are both absent). The Wiktionary extraction
+/// is an order of magnitude larger and carries NO interlingual index at all;
+/// what it carries is an English gloss per sense, from which the index is
+/// recovered at emit time (see
+/// [`gloss_anchor`](crate::cognitive::linguistics::gloss_anchor)) and the two
+/// lexicons are folded into one on that index.
+pub const HEBREW_WIKTIONARY_SOURCE: &str = "hebrew_wiktionary";
+
 /// Hebrew's [`LanguageIdentity`] — the values the shared
 /// `impl Language for Lexicon` reads. `lemmatizer: None` is honest, not a
 /// stub: the dual-route lemmatizer's analysis (AGID irregulars + English rule
@@ -326,6 +339,53 @@ pub fn hebrew_from_wordnet_aligned(wn: &lmf::WordNet, english: &Lexicon) -> Lexi
     )
 }
 
+/// The workspace root, from this crate's manifest directory — the anchor every
+/// committed-source path is resolved against.
+#[cfg(feature = "std")]
+fn workspace_root() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
+/// Fold Hebrew's gloss-anchored extension into `base`, against `english`.
+///
+/// **The single point at which the extension enters Hebrew.** The loader has
+/// three tiers and the emitter is a fourth entry point; if any of them applied
+/// the extension differently, `hebrew_loaded()` would answer differently
+/// depending on which artifacts happened to be on disk — the one bug this
+/// arrangement exists to make impossible. The store-bundle tier is the
+/// exception that proves it: it needs no call here precisely because this call
+/// already ran, at emit, and its result is what the bundle holds.
+///
+/// Reads [`HEBREW_WIKTIONARY_SOURCE`], parses the MultiWordNet syntax, recovers
+/// each synset's `ili` from its English gloss, and folds the result into `base`
+/// on that index. Returns `base` unchanged, and says so, when the source is not
+/// registered or not on disk — a checkout without it still builds a correct, if
+/// smaller, Hebrew rather than failing.
+#[cfg(feature = "std")]
+pub fn hebrew_wordnet_extended(base: &lmf::WordNet, english: &Lexicon) -> lmf::WordNet {
+    use crate::applied::data_provisioning::registry::by_name;
+    use crate::cognitive::linguistics::gloss_anchor::anchor_by_gloss;
+    use crate::social::software::markup::xml::lmf::multiwordnet::read_multiwordnet;
+
+    let Some(entry) = by_name(HEBREW_WIKTIONARY_SOURCE) else {
+        return base.clone();
+    };
+    let Ok(xml) = std::fs::read_to_string(workspace_root().join(entry.local_path())) else {
+        return base.clone();
+    };
+    // A committed source that IS present and does NOT parse is a broken tree,
+    // not a missing optional input — the two must not degrade the same way.
+    let mut extension = read_multiwordnet(&xml).unwrap_or_else(|e| {
+        panic!("hebrew_wordnet_extended(): {HEBREW_WIKTIONARY_SOURCE} is on disk but failed to parse: {e}")
+    });
+    anchor_by_gloss(&mut extension, english);
+    base.extended_by(&extension, "wikt-")
+}
+
 /// The canonical full Hebrew lexicon, loaded per call — the Hebrew analogue
 /// of [`english_load_owned`](crate::cognitive::linguistics::english::english_load_owned).
 ///
@@ -333,11 +393,18 @@ pub fn hebrew_from_wordnet_aligned(wn: &lmf::WordNet, english: &Lexicon) -> Lexi
 /// ten BUILT store buffers behind the fail-closed `[store_bundle_signatures]`
 /// gate, assembled with NO WordNet decode and NO pullback (the taxonomy was
 /// materialized at emit); (2) the content-addressed compact `.prx` archive —
-/// gunzip + content gate + succinct decode + [`hebrew_from_wordnet_aligned`]
-/// against [`english_loaded`](crate::cognitive::linguistics::english::english_loaded);
-/// (3) the committed WN-LMF XML parse + the same aligned fold. The fold tiers
-/// MUST remain: they are the path that emits tier (1) in the first place
+/// gunzip + content gate + succinct decode + [`hebrew_wordnet_extended`] +
+/// [`hebrew_from_wordnet_aligned`] against
+/// [`english_loaded`](crate::cognitive::linguistics::english::english_loaded);
+/// (3) the committed WN-LMF XML parse + the same extension and fold. The fold
+/// tiers MUST remain: they are the path that emits tier (1) in the first place
 /// (`pr4xis compile`).
+///
+/// Tiers 2 and 3 apply the gloss-anchored extension explicitly because their
+/// artifact — the compact archive — is per-SOURCE, and so holds `omw-he`
+/// alone. Tier 1's bundle already carries the merged lexicon, the extension
+/// having been folded in at emit. All three therefore agree, which is the
+/// property that matters: WHICH tier served a load must never be observable.
 #[cfg(feature = "std")]
 pub fn hebrew_load_owned() -> Lexicon {
     use crate::applied::data_provisioning::registry::language_source;
@@ -400,7 +467,13 @@ pub fn hebrew_load_owned() -> Lexicon {
         {
             let key = format!("{}@{}", entry.name, entry.version);
             match prx::load_compact_wordnet_gz_gated(&cprx_gz, pin, &key) {
-                Ok(wn) => return hebrew_from_wordnet_aligned(&wn, english_loaded()),
+                Ok(wn) => {
+                    let english = english_loaded();
+                    return hebrew_from_wordnet_aligned(
+                        &hebrew_wordnet_extended(&wn, english),
+                        english,
+                    );
+                }
                 Err(e) => panic!(
                     "hebrew_load_owned(): compact archive {} is pinned but failed the \
                      content gate: {e}",
@@ -418,10 +491,8 @@ pub fn hebrew_load_owned() -> Lexicon {
          restore it from git",
     );
     let wn = read_wordnet(&xml).expect("hebrew_load_owned(): parse omw-he WN-LMF");
-    hebrew_from_wordnet_aligned(
-        &wn,
-        crate::cognitive::linguistics::english::english_loaded(),
-    )
+    let english = crate::cognitive::linguistics::english::english_loaded();
+    hebrew_from_wordnet_aligned(&hebrew_wordnet_extended(&wn, english), english)
 }
 
 /// [`hebrew_load_owned`] behind a process-wide `OnceLock`, for callers that

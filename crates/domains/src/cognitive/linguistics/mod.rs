@@ -9,6 +9,12 @@ pub mod composed;
 pub mod conceptnet;
 pub mod english;
 pub mod framenet;
+// Recovers a satellite lexicon's missing interlingual index from its GLOSSES,
+// against a reference `Lexicon` — the one prerequisite a gloss-anchored
+// satellite needs before the ILI-pullback can give it a taxonomy. Names no
+// language: script, closed class and sense inventory all come from the
+// reference lexicon passed in.
+pub mod gloss_anchor;
 // Hebrew — the second natural-language value of the shared `Lexicon` type,
 // built by the emit-time ILI-pullback against English (see its module doc).
 pub mod hebrew;

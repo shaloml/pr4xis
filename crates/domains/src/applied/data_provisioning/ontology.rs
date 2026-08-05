@@ -180,6 +180,19 @@ pub enum ContentType {
     /// still witnessed by the registered `WordNetLmfLens` audit. Decoder:
     /// `decoders::xml_lmf`.
     XmlLmfLexicon,
+    /// The **MultiWordNet** XML interchange format (Pianta, Bentivogli &
+    /// Girardi 2002) — a `<multiwordnet><synsets><synset>` document, the
+    /// synset-primary sibling of WN-LMF's entry-primary
+    /// `<LexicalResource><Lexicon>`. Same WordNet ontology, different concrete
+    /// syntax, so it reads through its own reader
+    /// (`lmf::multiwordnet::read_multiwordnet`) and lands on the SAME
+    /// `lmf::WordNet` value every downstream fold consumes. Distinguished from
+    /// `XmlLmf` because `read_wordnet` cannot parse it at all (there is no
+    /// `<Lexicon>` element to find) and because the format carries no `ili`
+    /// attribute — a source in this encoding needs the gloss-anchoring pass
+    /// before it means anything (see `ContentType`'s `GlossAnchoredLexicon`
+    /// kind). Decoder: `decoders::xml_lmf` over the same raw bytes.
+    XmlMultiWordNet,
     /// A Base16/Base24 color-scheme COLLECTION — a directory of named
     /// color-scheme YAML files (each binding the framework's reserved
     /// slot keys `base00`..`base0F` / `base00`..`base17` to sRGB hex),
@@ -268,6 +281,15 @@ pub fn canonical_encoding(kind: SourceTaxonomyConcept) -> ContentType {
         // unchanged (`read_wordnet`); the byte-exact graph round-trip is still
         // witnessed by the registered `WordNetLmfLens` audit.
         C::ClosedClassLexicon => ContentType::XmlLmfLexicon,
+        // A gloss-anchored satellite ships in the MultiWordNet interchange
+        // syntax (Pianta et al. 2002), not WN-LMF — the two are different
+        // concrete syntaxes over the same ontology, and `read_wordnet` cannot
+        // read this one. Like the open-class `Language` it stands beside, the
+        // source XML is git-tracked and enters no published crate; unlike it,
+        // it is emitted as no artifact of its own, because it has no
+        // standalone runtime existence (it folds into the Language lexicon of
+        // its language on the ILI).
+        C::GlossAnchoredLexicon => ContentType::XmlMultiWordNet,
         // AGID (Atkinson 2016) ships as a plain-text inflection database
         // (`<word> <pos>: <forms>` lines); CatVar (Habash & Dorr 2003) ships as
         // plain-text derivational clusters (`word_POS%weight#…`). Neither is XML.
@@ -616,6 +638,7 @@ fn path_extension(ct: ContentType) -> &'static str {
     match ct {
         ContentType::XmlLmf
         | ContentType::XmlLmfLexicon
+        | ContentType::XmlMultiWordNet
         | ContentType::UslmXml
         | ContentType::MathOperatorLmf => "xml",
         ContentType::XmlXsd => "xsd",

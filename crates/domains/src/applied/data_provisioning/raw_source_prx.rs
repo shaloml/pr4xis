@@ -244,6 +244,15 @@ pub fn is_raw_source_content_type(content_type: ContentType) -> bool {
         // Graph-codec content types — load through their own compact `.prx`
         // path (`owl::prx`, `lmf::prx`, `uslm::corpus::prx`), NOT this one.
         CT::Owl | CT::XmlLmf | CT::UslmXml => false,
+        // The MultiWordNet satellite syntax rides NEITHER envelope, and that is
+        // deliberate rather than missing: a gloss-anchored satellite has no
+        // standalone runtime value to materialize. It is folded into the
+        // `XmlLmf` lexicon of its own language at emit, and what SHIPS is that
+        // language's store bundle — already carrying the merged vocabulary and
+        // the pullback taxonomy. A `.prx` of its own would be a second copy of
+        // bytes nothing loads. Its committed source is still hash-pinned, so a
+        // silent change to it is still caught.
+        CT::XmlMultiWordNet => false,
         // No `.prx` consumer (no decoder / no runtime materialization yet).
         CT::Pdf | CT::Video | CT::Audio | CT::Binary => false,
     }
@@ -307,6 +316,7 @@ pub fn preferred_payload_encoding(content_type: ContentType) -> PayloadEncoding 
         | CT::VerbNetClassCollection
         | CT::PropBankFramesetCollection
         | CT::XmlLmfLexicon
+        | CT::XmlMultiWordNet
         | CT::Owl
         | CT::XmlLmf
         | CT::UslmXml => PayloadEncoding::Deflate,

@@ -37,13 +37,14 @@ fn ontology_validates() {
 
 #[pr4xis::praxis_value(Verifiable)]
 #[test]
-fn forty_seven_concepts() {
-    // Lexicon family (13): Source, Lexicon, Language, DomainLexicon,
+fn forty_eight_concepts() {
+    // Lexicon family (14): Source, Lexicon, Language, DomainLexicon,
     //                      LegalLexicon, CaregivingLexicon,
     //                      HcbsComplianceLexicon, SchemaVocabulary,
     //                      ClosedClassLexicon, InflectionLexicon,
     //                      DerivationalLexicon, VerbClassLexicon,
-    //                      PredicateArgumentLexicon.
+    //                      PredicateArgumentLexicon,
+    //                      GlossAnchoredLexicon.
     // LegalCorpus family (8): LegalCorpus, Statute, UsFederalStatute,
     //                         UsCodeTitle, Regulation,
     //                         ConstitutionalArticle, ProceduralRule,
@@ -70,7 +71,14 @@ fn forty_seven_concepts() {
     //                                   SumoWordNetMappingTable,
     //                                   GazetteerTable,
     //                                   EnglishGraphemeClasses.
-    assert_eq!(SourceTaxonomyConcept::variants().len(), 47);
+    // 47 → 48 when `GlossAnchoredLexicon` was added: a Lexicon for a natural
+    // language whose senses are identified only by a gloss in a REFERENCE
+    // language, carrying no interlingual index of its own (the MultiWordNet
+    // interchange format has no `ili` attribute). Its index is RECOVERED at
+    // emit by anchoring each gloss against the reference lexicon, which is
+    // what distinguishes it from `Language` — and adding a source KIND is
+    // exactly the deliberate act this pin exists to make someone say aloud.
+    assert_eq!(SourceTaxonomyConcept::variants().len(), 48);
 }
 
 #[pr4xis::praxis_value(Verifiable)]

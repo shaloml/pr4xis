@@ -1139,11 +1139,19 @@ pub fn emit_hebrew_store_bundle_gz_from_wordnet(
     english: &Lexicon,
 ) -> Result<Vec<u8>, PrxError> {
     use crate::cognitive::linguistics::english::store_bundle::encode_store_bundle;
-    use crate::cognitive::linguistics::hebrew::hebrew_from_wordnet_aligned;
+    use crate::cognitive::linguistics::hebrew::{
+        hebrew_from_wordnet_aligned, hebrew_wordnet_extended,
+    };
     let compact = super::compact::encode(wn);
     let succ = super::compact_succinct::to_succinct(&compact);
     let wn2 = super::compact::decode(&super::compact_succinct::from_succinct(&succ));
-    let hebrew = hebrew_from_wordnet_aligned(&wn2, english);
+    // The gloss-anchored extension joins AFTER the round-trip: the round-trip
+    // is the compact codec's own id-for-id witness over the source this
+    // artifact is named for, and the extension is a different source that
+    // rides no compact archive. Applying it here — through the one shared
+    // entry point the loader's fold tiers also call — is what keeps the
+    // emitted bundle and a from-source load identical.
+    let hebrew = hebrew_from_wordnet_aligned(&hebrew_wordnet_extended(&wn2, english), english);
     gzip(&encode_store_bundle(&hebrew))
 }
 

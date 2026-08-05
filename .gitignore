@@ -62,14 +62,33 @@ crates/wasm/ontologies/
 # Managed external data — fetched via `pr4xis update`, never committed
 crates/domains/data/wordnet/*.xml
 crates/domains/data/wordnet/*.xml.gz
-# Hebrew lexicons: the OMW Hebrew WN-LMF is committed as a BUNDLED
-# source-of-truth (permissive Univ.-of-Haifa licence alongside it;
-# `pr4xis update` cannot unpack its tar.xz — see [sources.hebrew_wordnet]).
-# The working siblings (merged / bgulex / wikidata / wiktionary — up to
-# 72 MB each) stay out of the tree: omw-he is the pinned source the
-# ILI-pullback builds from.
+# Hebrew lexicons. TWO are committed as BUNDLED sources-of-truth, both
+# because `pr4xis update` cannot fetch them (omw-he ships as a tar.xz the
+# fetch pipeline has no leg for; the Wiktionary extraction has no stable
+# release URL at all — see [sources.hebrew_wordnet] / [sources.hebrew_wiktionary]):
+#   omw-he.xml            2.7 MB  WN-LMF, CILI-aligned, permissive
+#                                 (Univ. of Haifa; licence alongside it)
+#   hebrew-wiktionary.xml 4.2 MB  MultiWordNet syntax, NO interlingual index —
+#                                 anchored to English by gloss at emit.
+#                                 CC-BY-SA 4.0 (Wiktextract of the English
+#                                 Wiktionary; licence alongside it).
+#
+# NOTE ON THE SA LICENCE. The general rule for this tree is that ShareAlike
+# inputs stay OUT, because bundling one propagates its copyleft to any
+# redistribution and so forecloses relicensing. Hebrew is a DELIBERATE,
+# owner-approved exception (2026-07-30, reaffirmed 2026-08-04): Hebrew has no
+# permissively-licensed lexicon of usable size, and without one the language
+# support cannot answer questions about ordinary vocabulary. The exception is
+# scoped to Hebrew — it is not a precedent for any other language or domain —
+# and the affected artifact is Hebrew's store bundle, which a relicensing
+# effort could drop back to the omw-he-only build the code still supports.
+#
+# The remaining siblings (merged / bgulex / wikidata — up to 72 MB) stay out:
+# they carry no sense anchor at all, so they would grow the word index without
+# making one further question answerable.
 crates/domains/data/wordnet/hebrew/*.xml
 !crates/domains/data/wordnet/hebrew/omw-he.xml
+!crates/domains/data/wordnet/hebrew/hebrew-wiktionary.xml
 # AGID inflection database (Atkinson 2016) — the 3.3 MB source is fetched; only
 # the small derived english-irregulars.tsv + agid-README.txt are committed.
 crates/domains/data/morphology/agid-infl.txt

@@ -26,6 +26,7 @@ pr4xis::ontology! {
         HcbsComplianceLexicon, // DomainLexicon for HCBS workforce/compliance terms of art (EVV, Access Rule, program integrity) — Track 2 chat lexicon
         SchemaVocabulary,    // DomainLexicon for schema-vocabulary names (XML/HTML element / attribute / type / group names from published schema specs)
         ClosedClassLexicon,  // Lexicon for the closed-class (function-word) stratum — the disjoint complement of open-class Language (Quirk et al. 1985 §2.34)
+        GlossAnchoredLexicon, // Lexicon for a natural language carrying NO interlingual index of its own, its senses identified only by a gloss in a REFERENCE language (Pianta, Bentivogli & Girardi 2002)
         InflectionLexicon,   // Lexicon of inflected word-forms ↦ base lemma (AGID — Atkinson 2016): the morphological-exception source
         DerivationalLexicon, // Lexicon of derivational word-clusters (CatVar — Habash & Dorr 2003): the cross-POS word-formation source
         VerbClassLexicon,    // Lexicon of English verbs classified into nested syntactic-semantic classes, each a MANY-file collection (Levin 1993 alternations; Kipper, Korhonen, Ryant & Palmer 2008 VerbNet), WordNet-sense-key-keyed membership
@@ -95,6 +96,8 @@ pr4xis::ontology! {
             "Gao, Sperberg-McQueen & Thompson (2012) W3C XML Schema 1.1 Part 1 §3 (Schema Component Names): a DomainLexicon enumerating the closed-class element / attribute / type / group / model names declared by published schema specifications. The taxonomy slot is kept for future bundles in this family; the XSD → English projection's is_schema_vocabulary classifier now reads directly from each loaded XmlSchemaDefinition (HTML5 XSD, W3C xml.xsd, USLM-1.0.18 XSD self-annotations) rather than from a separate LMF bundle (M4.η.4)."),
         ClosedClassLexicon: ("en", "Closed-class lexicon",
             "Quirk, Greenbaum, Leech & Svartvik (1985) A Comprehensive Grammar of the English Language §2.34 (open vs closed word classes): a Lexicon enumerating the bounded CLOSED grammatical word classes — determiners, pronouns, prepositions, conjunctions, auxiliaries, copulas, particles, interjections, and the wh-/relative pronouns. The disjoint complement of the open-class natural-language WordNet (the `Language` leaf): function words, not content words. Category vocabulary per the OLiA Reference Model (Chiarcos & Sukhareva 2015, see [sources.olia]). The bundled crates/domains/data/function-words/english.xml is a hand-curated, citation-anchored inventory — the membership is NOT yet machine-loaded from the cited grammars (a tracked praxis-debt)."),
+        GlossAnchoredLexicon: ("en", "Gloss-anchored lexicon",
+            "Pianta, Bentivogli & Girardi (2002) MultiWordNet: developing an aligned multilingual database, Proc. 1st Int. Global WordNet Conf., pp.293-302: a Lexicon for a natural language whose synsets carry lemmas and a GLOSS but no Collaborative InterLingual Index of their own — the MultiWordNet interchange format has no `ili` attribute at all. It is therefore a Language leaf missing precisely the join key that makes a satellite wordnet usable: with no `ili` the ILI-pullback has nothing to pull back through, so such a lexicon can spell words but can answer no is-a question about any of them. What it does carry is, per synset, a short gloss written in a REFERENCE language, and that gloss very often IS a lemma of the reference lexicon — so the index is RECOVERABLE, at emit time, by anchoring each gloss against the reference lexicon's own sense inventory (cognitive::linguistics::gloss_anchor). The distinction from Language is exactly this recovered-versus-declared index, and it is why the kind exists: a Language source declares its `ili` and is emitted as its own store bundle, whereas a GlossAnchoredLexicon has no independent existence — it is folded into the Language lexicon of the SAME language on the interlingual index (lmf::WordNet::extended_by), contributing only the synsets whose gloss carried evidence for one reference sense. Sense identifications the gloss does not evidence are declined rather than guessed, so the recovered index is a strict subset of the source and the resulting taxonomy stays zero-fabrication. Anchoring uses the definition-overlap method of Lesk (1986) as its weakest tier."),
         InflectionLexicon: ("en", "Inflection lexicon",
             "Atkinson (2016) Automatically Generated Inflection Database (AGID), http://wordlist.aspell.net: a Lexicon mapping every inflected word-form to its base lemma and inflection slot (noun plural; verb past / past-participle / -ing / -s; adjective comparative / superlative). The authoritative source of English morphological EXCEPTIONS — the irregular forms a productive rule cannot generate — read by the dual-route lemmatizer (Pinker 1991). A Lexicon sibling of the open-class WordNet (Language) and the closed-class function words (ClosedClassLexicon), carrying the inflectional rather than the lexical-semantic axis."),
         DerivationalLexicon: ("en", "Derivational lexicon",
@@ -192,6 +195,13 @@ pr4xis::ontology! {
         // et al. 1985 §2.34), an orthogonal axis to the specialty-domain
         // scoping that defines DomainLexicon (Pustejovsky 1995).
         (ClosedClassLexicon, Lexicon),
+        // A Lexicon for a natural language, sibling of Language rather than
+        // a child of it: it carries the same open-class lexical-semantic
+        // content, and differs only in that its interlingual index is
+        // RECOVERED from glosses rather than declared by the source. It has
+        // no standalone runtime existence — it is folded into the Language
+        // lexicon of its own language on the ILI.
+        (GlossAnchoredLexicon, Lexicon),
         // AGID (Atkinson 2016) — a Lexicon on the inflectional axis (forms
         // ↦ lemma), sibling of the lexical-semantic WordNet under Lexicon.
         (InflectionLexicon, Lexicon),
@@ -333,6 +343,14 @@ pr4xis::ontology! {
         // closed inventory doesn't carry — the two halves of the lexicon.
         (ClosedClassLexicon, Language, Adjoins),
 
+        // Pianta et al. (2002) + Lesk (1986): a gloss-anchored satellite and
+        // the interlingual Language lexicon of the same language cover
+        // overlapping but distinct vocabulary. The unit/counit pair surfaces
+        // (a) glossed words the ILI-bearing wordnet omits — the vocabulary the
+        // fold is FOR — and (b) indexed senses the glossed source never names,
+        // which is the measure of how partial the satellite is.
+        (GlossAnchoredLexicon, Language, Adjoins),
+
         // W3C OWL 2 §5 + RDF Schema §2.1: an OWL vocabulary's classes
         // and object properties each carry an rdfs:label whose tokens
         // anchor in common English the same way schema-vocabulary names
@@ -389,6 +407,7 @@ pub fn parse_concept(s: &str) -> Option<SourceTaxonomyConcept> {
         "HcbsComplianceLexicon" => C::HcbsComplianceLexicon,
         "SchemaVocabulary" => C::SchemaVocabulary,
         "ClosedClassLexicon" => C::ClosedClassLexicon,
+        "GlossAnchoredLexicon" => C::GlossAnchoredLexicon,
         "InflectionLexicon" => C::InflectionLexicon,
         "DerivationalLexicon" => C::DerivationalLexicon,
         "VerbClassLexicon" => C::VerbClassLexicon,
@@ -445,6 +464,7 @@ pub fn concept_name(c: SourceTaxonomyConcept) -> &'static str {
         C::HcbsComplianceLexicon => "HcbsComplianceLexicon",
         C::SchemaVocabulary => "SchemaVocabulary",
         C::ClosedClassLexicon => "ClosedClassLexicon",
+        C::GlossAnchoredLexicon => "GlossAnchoredLexicon",
         C::InflectionLexicon => "InflectionLexicon",
         C::DerivationalLexicon => "DerivationalLexicon",
         C::VerbClassLexicon => "VerbClassLexicon",

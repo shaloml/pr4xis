@@ -77,6 +77,54 @@ fetchable   = false
 url     = "https://github.com/omwn/omw-data/releases/download/v1.4/omw-he-1.4.tar.xz"
 local_path  = "wordnet/hebrew/omw-he.xml"
 
+# Hebrew Wiktionary — the GLOSS-ANCHORED extension of hebrew_wordnet, and the
+# reason ordinary Hebrew vocabulary is answerable at all.
+#
+# omw-he is precise but small: 5,448 synsets, and the gaps are not exotic — כלב
+# ("dog") and יונק ("mammal") are both absent, so the canonical demo question
+# "האם כלב יונק" could not be answered from the real corpus. This source is the
+# Hebrew entries of the ENGLISH Wiktionary (a wiktextract derivation), 20,971
+# synsets in the MultiWordNet interchange syntax (Pianta, Bentivogli & Girardi
+# 2002) — NOT WN-LMF: `<multiwordnet><synsets><synset>`, synset-primary, read by
+# lmf::multiwordnet::read_multiwordnet, which is why the type is
+# GlossAnchoredLexicon and not Language.
+#
+# It carries NO interlingual index — the format has no `ili` attribute at all.
+# What it carries is one English gloss per synset, and that gloss is very often
+# literally an English lemma. The index is therefore RECOVERED at emit time by
+# anchoring each gloss against the English lexicon
+# (cognitive::linguistics::gloss_anchor), and the result is folded into
+# hebrew_wordnet on that index (lmf::WordNet::extended_by). Anchoring admits a
+# synset only on positive evidence for exactly ONE English sense — four tiers,
+# strongest first: whole-synset identification from a synonym list, monosemy,
+# two-term agreement, and definition overlap (Lesk 1986). What the gloss does
+# not evidence is declined, not guessed, so the recovered index is a strict
+# subset and the Hebrew taxonomy stays zero-fabrication.
+#
+# EMITTED AS NO ARTIFACT OF ITS OWN. A gloss-anchored satellite has no
+# standalone runtime existence; what ships is hebrew_wordnet's store bundle,
+# already carrying the merged vocabulary and the pullback taxonomy.
+#
+# BUNDLED source-of-truth (fetchable = false), and unlike hebrew_wordnet this
+# one has no upstream release URL at all — the url is the project the extraction
+# tool comes from, for provenance only. The dump date is NOT recorded; the
+# committed bytes are fixed by the [hashes] pin instead. See
+# hebrew-wiktionary.LICENSE.
+#
+# ⚠ LICENSE: CC-BY-SA-4.0 (Wiktionary). ShareAlike is normally EXCLUDED from
+# this tree because bundling it forecloses relicensing. This is a deliberate,
+# owner-approved exception for Hebrew only (2026-07-30, reaffirmed 2026-08-04),
+# on the grounds that no permissive Hebrew lexicon of usable size exists. It is
+# not a precedent for any other language or source. `hebrew_wordnet_extended`
+# degrades to the omw-he-only lexicon when this source is absent, so the
+# relicensing fallback stays a supported build rather than a rewrite.
+[sources.hebrew_wiktionary]
+version     = "2026"
+type        = "GlossAnchoredLexicon"
+fetchable   = false
+url         = "https://github.com/tatuylonen/wiktextract"
+local_path  = "wordnet/hebrew/hebrew-wiktionary.xml"
+
 # ---------------------------------------------------------------------------
 # Schema specifications (W3C XSD 1.1)
 # ---------------------------------------------------------------------------

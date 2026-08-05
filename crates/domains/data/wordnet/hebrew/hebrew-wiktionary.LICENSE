@@ -1,0 +1,64 @@
+hebrew-wiktionary.xml — licence and provenance
+==============================================
+
+CONTENT
+-------
+Hebrew lexical entries extracted from the ENGLISH Wiktionary, serialised in the
+MultiWordNet interchange syntax (`<multiwordnet><synsets><synset>`). 20,971
+synsets, each carrying one Hebrew lemma and one English-language gloss. The
+file declares `id_version="wiktextract"`, identifying it as a Wiktextract
+(tatuylonen/wiktextract) derivation of a Wiktionary dump.
+
+The `en-` prefix on every synset id means "sourced from the English-language
+Wiktionary", NOT that the headword is English: the headword is Hebrew and the
+GLOSS is English. That gloss is the only sense evidence the format carries —
+there is no `ili` attribute anywhere in the file.
+
+LICENCE
+-------
+Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
+    https://creativecommons.org/licenses/by-sa/4.0/
+
+Wiktionary text is dual-licensed CC BY-SA 4.0 and GFDL 1.3; CC BY-SA 4.0 is the
+licence relied on here. Attribution is to the Wiktionary contributors
+(https://en.wiktionary.org). ShareAlike applies: a redistributed adaptation of
+this material must carry the same licence.
+
+    ⚠ SHAREALIKE IS LOAD-BEARING FOR THIS REPOSITORY.
+
+    The standing rule for pr4xis third-party inputs is permissive-only
+    (CC0 / public domain / CC-BY / Apache-2.0 / MIT), specifically to keep a
+    future relicensing path open. This file is a DELIBERATE, OWNER-APPROVED
+    EXCEPTION, granted 2026-07-30 and reaffirmed 2026-08-04, on the grounds
+    that no permissively-licensed Hebrew lexicon of usable size exists, and
+    that without one pr4xis cannot answer questions about ordinary Hebrew
+    vocabulary at all.
+
+    The exception is scoped to HEBREW. It is not a precedent for any other
+    language, domain, or source.
+
+    What it touches: the emitted Hebrew store bundle
+    (`hebrew_wordnet@1.4.stores.gz`) incorporates lemmas and sense
+    identifications derived from this file. A relicensing effort would need to
+    drop back to the omw-he-only build — which the code still supports, since
+    `hebrew_wordnet_extended` degrades to the base lexicon when this source is
+    absent. Nothing else in the tree is affected: the file enters no published
+    crate (the `[package].include` allowlist is `data/**/*.prx` only).
+
+PROVENANCE NOT RECORDED
+-----------------------
+The Wiktionary dump date and the wiktextract revision this file was produced
+from are NOT recorded anywhere in it, and were not captured when it was
+obtained. The file is pinned by content hash in `praxis.lock` (`[hashes]`,
+`hebrew_wiktionary@2026`), so the exact bytes in use are fixed and verifiable;
+but they cannot be regenerated from an upstream URL, which is why the source is
+registered `fetchable = false` and committed rather than fetched. Re-deriving
+from a dated dump, and recording that date here, is the way to fix this.
+
+WHAT IS USED
+------------
+Not all of it. `cognitive::linguistics::gloss_anchor` admits a synset only when
+its gloss carries positive evidence for exactly one English sense; glosses that
+describe a word rather than denote a concept ("defective spelling of חיתול"),
+glosses written in Hebrew, and glosses too ambiguous to resolve are declined.
+Declined synsets contribute nothing to the emitted lexicon.

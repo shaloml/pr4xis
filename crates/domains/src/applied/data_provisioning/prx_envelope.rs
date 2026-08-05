@@ -102,7 +102,7 @@ pub const DEFLATE_MAX_EXPANSION: u64 = 1032;
 /// ([`registry_prx`](super::registry_prx)) re-exports it, and the build script
 /// `#[path]`-includes this module, so there is no build/runtime twin to drift.
 pub const PRAXIS_REGISTRY_ROOT_HEX: &str =
-    "f51589617cfdca35bd6aa093b8a64f5b0f02a8f603c0db2a00cb794fef91612a";
+    "de32232e629ffef4ceb32b102a6de8a7500da073ee959ffb0542300b27550107";
 
 // =============================================================================
 // LEB128 varint + length-prefixed blob framing

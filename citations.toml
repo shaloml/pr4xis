@@ -1285,6 +1285,22 @@ verified_on         = "2026-05-25"
 verification_method = "web-fetched"
 verification_notes  = "Fetched and read (0.1.4 via curl+pdftotext; current via curl of the Markdown guide); confirmed the claim is documented at the section above."
 
+[citations.lesk_1986_automatic_sense_disambiguation]
+authors             = "Lesk, Michael"
+year                = 1986
+title               = "Automatic sense disambiguation using machine readable dictionaries: how to tell a pine cone from an ice cream cone"
+publisher           = "SIGDOC '86: Proceedings of the 5th Annual International Conference on Systems Documentation, ACM"
+edition             = ""
+section_or_page     = "pp. 24-26 (whole paper — the definition-overlap disambiguation method)"
+isbn                = "978-0-89791-224-2"
+doi                 = "10.1145/318723.318728"
+url                 = "https://dl.acm.org/doi/10.1145/318723.318728"
+content_summary     = "Introduces the definition-overlap method for word-sense disambiguation: to choose among the senses a machine-readable dictionary lists for an ambiguous word, count the words its DEFINITION shares with the definitions of the surrounding context, and take the sense with the greatest overlap. This is the method the weakest gloss-anchoring tier applies (cognitive::linguistics::gloss_anchor::AnchorTier::GlossOverlap): a satellite lexicon's parenthetical elaboration plays the role of Lesk's context, the reference lexicon's synset definitions play the role of the candidate senses, and the overlap picks the sense whose ILI is adopted. It is a purely symbolic, deterministic, corpus-free procedure, which is why it fits a system that refuses statistical sense priors."
+verified_by         = "claude-code"
+verified_on         = "2026-08-04"
+verification_method = "web-search (ACM Digital Library record)"
+verification_notes  = "Author, title (including the 'pine cone / ice cream cone' subtitle), venue (SIGDOC '86, 5th Annual International Conference on Systems Documentation), year, page range 24-26 and DOI 10.1145/318723.318728 confirmed against the ACM Digital Library record for the paper. Full text not fetched (paywalled); the method summary above states the algorithm as universally reported and as implemented here, not a claim about wording in the paper."
+
 [citations.ordan_wintner_2007_hebrew_wordnet]
 authors             = "Ordan, Noam; Wintner, Shuly"
 year                = 2007
@@ -1300,3 +1316,19 @@ verified_by         = "claude-code (omw-he release citation.bib)"
 verified_on         = "2026-07-31"
 verification_method = "web-fetched"
 verification_notes  = "Bibliographic facts confirmed against the citation record shipped INSIDE the fetched OMW v1.4 release asset itself (committed at crates/domains/data/wordnet/hebrew/omw-he.citation.bib: author/title/journal/year/volume/number/pages match this entry verbatim). The alignment-methodology summary matches the omw-he data's observed shape (5,448 synsets, 100% CILI ili, 0 own relations, <Requires id=\"omw-en\"/>). Journal article not independently re-fetched (no stable open URL); the release's own citation record is the provenance channel."
+[citations.pianta_2002_multiwordnet]
+authors             = "Pianta, Emanuele; Bentivogli, Luisa; Girardi, Christian"
+year                = 2002
+title               = "MultiWordNet: developing an aligned multilingual database"
+publisher           = "Proceedings of the First International Conference on Global WordNet, Mysore, India"
+edition             = ""
+section_or_page     = "pp. 293-302 (whole paper — the aligned-multilingual-database design and its interchange format)"
+isbn                = ""
+doi                 = ""
+url                 = "https://www.semanticscholar.org/paper/34cf8a200e025f3f806d285366dde9d96b080b43"
+content_summary     = "Presents MultiWordNet, a multilingual lexical database built by ALIGNING each language's wordnet to the Princeton WordNet synset inventory rather than growing each independently — the same satellite design Ordan & Wintner (2007) follow for Hebrew. Its XML interchange format (<multiwordnet><synsets><synset>, synset-primary, one <gloss> and a <synonyms><lemma> list per synset, EuroWordNet HAS-* relation names) is a distinct concrete syntax from Global WordNet LMF and is read by lmf::multiwordnet::read_multiwordnet onto the same WordNet ontology. Critically for pr4xis, the format carries NO interlingual-index attribute, which is why a lexicon in it must have its ILI recovered from its glosses before the taxonomy pullback can use it."
+verified_by         = "claude-code"
+verified_on         = "2026-08-04"
+verification_method = "web-search (Semantic Scholar record + conference proceedings listing)"
+verification_notes  = "Authors, title, venue (First International Conference on Global WordNet, Mysore, 21-25 January 2002) and page range 293-302 confirmed against the Semantic Scholar record and independent proceedings listings. The paper has no DOI. The FORMAT description above is not taken from the paper: it was read directly off the committed source file (crates/domains/data/wordnet/hebrew/hebrew-wiktionary.xml, which declares <multiwordnet language=\"hebrew\">) and off the reader written against it, so it states observed structure rather than a claim about the publication."
+

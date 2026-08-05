@@ -1,5 +1,13 @@
 #[allow(unused_imports)]
-use alloc::{boxed::Box, format, string::String, string::ToString, vec, vec::Vec};
+use alloc::{
+    boxed::Box,
+    collections::{BTreeMap, BTreeSet},
+    format,
+    string::String,
+    string::ToString,
+    vec,
+    vec::Vec,
+};
 
 use pr4xis::category::Concept;
 
@@ -739,6 +747,126 @@ impl WordNet {
 
     pub fn find_synset(&self, id: &str) -> Option<&Synset> {
         self.synsets.iter().find(|s| s.id == id)
+    }
+
+    /// Fold an ILI-anchored `extension` lexicon into this one, joining on the
+    /// interlingual index.
+    ///
+    /// Two lexicons of the SAME language covering different vocabulary are two
+    /// halves of one lexicon; the `ili` is what says which of their synsets are
+    /// the same concept. Where they agree on an `ili` the extension contributes
+    /// only its extra lemmas (the concept already exists — a second copy would
+    /// split the taxonomy across two nodes that mean the same thing); where the
+    /// extension has an `ili` this lexicon lacks, the whole synset joins.
+    ///
+    /// ## An extension synset with NO `ili` is dropped
+    ///
+    /// Deliberately, and it is the load-bearing decision here. An unanchored
+    /// synset can never receive a taxonomy — the pullback has nothing to join
+    /// on — so admitting it would grow the word index without making one
+    /// further question answerable, which is the whole failure mode of merging
+    /// in bare surface lists. Anchoring is
+    /// [`gloss_anchor`](crate::cognitive::linguistics::gloss_anchor)'s job, and
+    /// what it declines to anchor stays out.
+    ///
+    /// This lexicon's own entries pass through VERBATIM, so any convention
+    /// encoded in them (`omw-he`'s `!`-prefixed imperfect-match markers, say)
+    /// still means what it meant. Extension synset ids are namespaced under
+    /// `prefix` so they cannot collide with this lexicon's, and both inputs are
+    /// walked in order, so the result is a deterministic function of them.
+    pub fn extended_by(&self, extension: &WordNet, prefix: &str) -> WordNet {
+        // ili → the synset id here that already expresses it. First wins: this
+        // lexicon is the base, and its own duplicates are its business.
+        let mut by_ili: BTreeMap<&str, String> = BTreeMap::new();
+        for synset in &self.synsets {
+            if let Some(ili) = synset.ili.as_deref() {
+                by_ili.entry(ili).or_insert_with(|| synset.id.clone());
+            }
+        }
+
+        let mut synsets = self.synsets.clone();
+        let mut entries = self.entries.clone();
+        // Where each merged-in lemma should point, once the target synset id is
+        // known. Index into `synsets` for the members update.
+        let mut position: BTreeMap<String, usize> = BTreeMap::new();
+        for (i, synset) in synsets.iter().enumerate() {
+            position.insert(synset.id.clone(), i);
+        }
+        // The (synset, written form) pairs an entry already exists for. Two
+        // lexicons of one language overlap heavily by construction, so without
+        // this the shared vocabulary would gain a SECOND entry per surface —
+        // and the downstream fold, which reads lemmas off the entries, would
+        // index the same word at the same concept twice.
+        let mut expressed: BTreeSet<(String, String)> = self
+            .entries
+            .iter()
+            .flat_map(|e| {
+                e.senses
+                    .iter()
+                    .map(move |s| (s.synset.clone(), e.lemma.written_form.clone()))
+            })
+            .collect();
+
+        for synset in &extension.synsets {
+            let Some(ili) = synset.ili.as_deref() else {
+                continue;
+            };
+            let target = match by_ili.get(ili) {
+                Some(existing) => existing.clone(),
+                None => {
+                    let id = format!("{prefix}{}", synset.id);
+                    let mut joined = synset.clone();
+                    joined.id = id.clone();
+                    // Relations are dropped: they point at extension-local
+                    // synset ids, and a satellite's own relations are not this
+                    // lexicon's to assert. The taxonomy arrives by pullback.
+                    joined.relations = Vec::new();
+                    position.insert(id.clone(), synsets.len());
+                    synsets.push(joined);
+                    by_ili.insert(ili, id.clone());
+                    id
+                }
+            };
+            if let Some(&at) = position.get(&target) {
+                for member in &synset.members {
+                    if !synsets[at].members.contains(member) {
+                        synsets[at].members.push(member.clone());
+                    }
+                }
+            }
+            for member in &synset.members {
+                if !expressed.insert((target.clone(), member.clone())) {
+                    continue;
+                }
+                entries.push(LexicalEntry {
+                    id: format!("{prefix}{member}-{}", target),
+                    lemma: Lemma {
+                        written_form: member.clone(),
+                        pos: synset.pos,
+                        script: None,
+                        pronunciations: Vec::new(),
+                    },
+                    senses: vec![Sense {
+                        id: format!("{prefix}{member}%{target}"),
+                        synset: target.clone(),
+                        relations: Vec::new(),
+                        subcat: Vec::new(),
+                        adjposition: None,
+                        dc_source: None,
+                        counts: Vec::new(),
+                    }],
+                    forms: Vec::new(),
+                    syntactic_behaviours: Vec::new(),
+                });
+            }
+        }
+
+        WordNet {
+            lexicon: self.lexicon.clone(),
+            synsets,
+            entries,
+            syntactic_behaviours: self.syntactic_behaviours.clone(),
+        }
     }
 
     pub fn lookup_word(&self, word: &str) -> Vec<&Synset> {

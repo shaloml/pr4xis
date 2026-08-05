@@ -63,6 +63,10 @@ impl Functor for SourceKindToRole {
             // The open-class natural-language lexicon and its abstract
             // family: WordNet is the reasoner's general-vocabulary anchor.
             C::Lexicon | C::Language | C::DomainLexicon => R::ChatKnowledge,
+            // A gloss-anchored satellite is consumed by the reasoner exactly as
+            // its `Language` sibling is — it is folded INTO one, and the words
+            // it contributes are answered as that language's own.
+            C::GlossAnchoredLexicon => R::ChatKnowledge,
             // The published OWL vocabularies (SPAR CiTO/DoCO/C4O/BiRO/PROV-O,
             // OLiA) load as ontologies the reasoner queries.
             C::OntologyVocabulary => R::ChatKnowledge,
@@ -376,11 +380,21 @@ mod tests {
 
     #[pr4xis::praxis_value(Verifiable)]
     #[test]
-    fn chat_loadable_cardinality_is_nineteen() {
+    fn chat_loadable_cardinality_is_twenty() {
         // The pinned chat-loadable count. Derived through the functor, not
         // hardcoded per name: the ChatKnowledge-role kinds registered in
         // `praxis.toml` are `9 UsCodeTitle + 6 OntologyVocabulary + 2 Language
-        // + 1 CaregivingLexicon + 1 HcbsComplianceLexicon`.
+        // + 1 GlossAnchoredLexicon + 1 CaregivingLexicon
+        // + 1 HcbsComplianceLexicon`.
+        //
+        // 19 → 20 when `hebrew_wiktionary` registered: the gloss-anchored
+        // Hebrew extension. It is chat-loadable in the same sense its Language
+        // sibling is — it is folded INTO Hebrew on the interlingual index at
+        // emit, and the words it contributes are answered as Hebrew's own —
+        // but it is emitted as no artifact of its own, so it is the first
+        // loadable row backed by another source's bundle rather than one of
+        // its own. Registering a source is exactly the deliberate act this pin
+        // exists to make someone say out loud.
         //
         // 18 → 19 when `hebrew_wordnet` registered (the second Language —
         // OMW Hebrew WordNet, the bundled WN-LMF satellite of English): a new
@@ -402,8 +416,8 @@ mod tests {
             .filter(|e| is_chat_loadable(e))
             .count();
         assert_eq!(
-            loadable, 19,
-            "expected 19 chat-loadable registered sources (the pinned figure)"
+            loadable, 20,
+            "expected 20 chat-loadable registered sources (the pinned figure)"
         );
     }
 

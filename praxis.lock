@@ -51,6 +51,22 @@
 # asset omw-he-1.4.tar.xz (github.com/omwn/omw-data v1.4). Re-pin after a
 # deliberate refresh with `pr4xis update hebrew_wordnet --lock --offline`.
 "hebrew_wordnet@1.4"     = "blake3:d559183748bfc036b59fdb94f76dd259114b9369ccd234f2a73242b7c50f4ecb"
+# Hebrew Wiktionary (hebrew_wiktionary@2026) — the GLOSS-ANCHORED extension of
+# hebrew_wordnet above. Pinned hash of the committed
+# crates/domains/data/wordnet/hebrew/hebrew-wiktionary.xml (4.2 MB, 20,971
+# synsets, MultiWordNet syntax, ZERO `ili` attributes — the index is recovered
+# from the English glosses at emit; see [sources.hebrew_wiktionary]).
+#
+# The pin is the ONLY provenance this source has: it is not fetchable (no
+# upstream release URL exists for the extraction) and the Wiktionary dump date
+# it derives from was not recorded. The bytes in use are therefore fixed and
+# verifiable, but not reproducible from upstream — see hebrew-wiktionary.LICENSE.
+# Re-pin after a deliberate refresh with
+# `pr4xis update hebrew_wiktionary --lock --offline`.
+#
+# LICENSE: CC-BY-SA-4.0 — a deliberate, owner-approved exception to this tree's
+# permissive-only rule, scoped to Hebrew (see [sources.hebrew_wiktionary]).
+"hebrew_wiktionary@2026" = "blake3:2869422cdb505b1679b850a6a5b736be96919611831c3ff8f5dfdde409eb7ab1"
 # USLM XML schema (W3C XSD 1.1). Pinned hash of the on-disk file
 # crates/domains/data/legal/uscode/schema/uslm-1.0.18.xsd — the LRC's
 # published USLM.xsd (github.com/usgpo/uslm@main/USLM.xsd, version
@@ -784,4 +800,11 @@
 # carries zero relations; see cognitive::linguistics::hebrew). Emit order
 # matters: the English substrate is built first and Hebrew's bundle is folded
 # against it (lmf::prx::emit_all_english_store_bundles_gz's name dispatch).
-"hebrew_wordnet@1.4" = "blake3:54d690c46fbe0c5148ac3c057ec4591177eb11d1e661cf3da1333394887befce"
+#
+# This bundle carries BOTH Hebrew sources: hebrew_wordnet (omw-he) and the
+# gloss-anchored hebrew_wiktionary extension folded into it on the ILI at emit
+# (hebrew::hebrew_wordnet_extended). It is the ONLY artifact hebrew_wiktionary
+# affects — that source is emitted as nothing of its own. So this pin moves
+# whenever EITHER Hebrew source, the gloss-anchoring tiers, or the English
+# substrate changes.
+"hebrew_wordnet@1.4" = "blake3:14719cd34fa3cbd39ad491e764bd05a7d3564b78e9441be6f5d6b02fa350b257"
