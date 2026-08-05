@@ -5,6 +5,7 @@ pub mod case_law;
 pub mod classification;
 pub mod compositions;
 pub mod escalation;
+pub mod hipaa_safe_harbor;
 pub mod law;
 pub mod ontology;
 pub mod proof_standards;
